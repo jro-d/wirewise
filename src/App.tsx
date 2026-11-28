@@ -41,7 +41,9 @@ import { accumulateEnergy, emptyLedger, DEFAULT_ENERGY, type EnergyLedger } from
 import { computeFaultLevels, checkInterruptingRatings, DEFAULT_SHORT_CIRCUIT } from './core/shortCircuit';
 import { PlcEditor } from './components/canvas/PlcEditor';
 import { applyProtectiveOutcome, needsTick, tickSimulation, TICK_SECONDS } from './core/simulationTick';
-import { EMBEDDED_PROJECT_ID, NOT_EMBEDDED_PROJECT, LEGACY_EMBEDDED_PROJECT_ID, readEmbeddedProject } from './utils/embeddedProject';
+import { EMBEDDED_PROJECT_ID, NOT_EMBEDDED_PROJECT, LEGACY_EMBEDDED_PROJECT_ID, VIEW_ONLY_ATTRIBUTE, isEmbeddedViewOnly, readEmbeddedProject } from './utils/embeddedProject';
+import { isSharedLaunch, takeSharedFile } from './utils/sharedFile';
+import { ViewerEmptyState } from './components/viewer/ViewerEmptyState';
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { UpdateBanner } from './components/layout/UpdateBanner';
 import { KeybindsModal } from './components/layout/KeybindsModal';
@@ -103,7 +105,10 @@ export const App: React.FC = () => {
   // Edit Mode (de-energized, safe wiring) vs Simulation Mode (grid energized)
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const breakpoint = useBreakpoint();
-  const isViewOnly = breakpoint === 'phone';
+  const isPhone = breakpoint === 'phone';
+  // A saved view-only .html stays view-only on every screen size; phones are always view-only
+  const [openedViewOnly] = useState(() => isEmbeddedViewOnly(document));
+  const isViewOnly = isPhone || openedViewOnly;
   const [reportsInitialTab, setReportsInitialTab] = useState<string | undefined>(undefined);
   const [desktopVersion, setDesktopVersion] = useState<string | undefined>(undefined);
   const [updateStatus, setUpdateStatus] = useState<DesktopUpdateStatus | null>(null);
@@ -155,7 +160,8 @@ export const App: React.FC = () => {
 
   // Floating panels & CAD settings
   const [isLibraryOpen, setIsLibraryOpen] = useState<boolean>(true);
-  const [isHudOpen, setIsHudOpen] = useState<boolean>(true);
+  // Below desktop width the inspector covers most of the circuit, so it starts closed
+  const [isHudOpen, setIsHudOpen] = useState<boolean>(() => breakpoint === 'desktop');
   const [snapSize, setSnapSize] = useState<SnapSize>(10);
 
   // Transient status notice (toast)
@@ -248,7 +254,7 @@ export const App: React.FC = () => {
   const isEditBlocked = (): boolean => {
     if (isViewOnly) {
       playSound('blocked');
-      showNotice('View-only on phone screens — use a tablet or desktop to edit');
+      showNotice(openedViewOnly ? 'View-only copy. Save a .wirewise copy and open it in WireWise to edit.' : 'View-only on phone screens — use a tablet or desktop to edit');
       return true;
     }
     if (!isSimulating) return false;
@@ -295,7 +301,7 @@ export const App: React.FC = () => {
   const [walkthroughStep, setWalkthroughStep] = useState<number | null>(null);
   const [unreadNotes, setUnreadNotes] = useState(() => guideStore.hasUnreadNotes());
   // Read before the share-link effect clears the hash
-  const [openedFromFile] = useState(() => isShareHash(window.location.hash) || readEmbeddedProject(document) !== null);
+  const [openedFromFile] = useState(() => isShareHash(window.location.hash) || isSharedLaunch() || readEmbeddedProject(document) !== null);
   const whatsNewPending = useRef(false);
 
   /** What's New is being closed: remember this version, with or without the dot on Help */
@@ -480,6 +486,9 @@ export const App: React.FC = () => {
     () => (faultLevels ? Object.fromEntries(Object.entries(faultLevels.byDevice).map(([id, l]) => [id, l.ik])) : undefined),
     [faultLevels]
   );
+  // What an empty view-only screen offers instead of the editing instructions
+  const viewerEmptyState = isViewOnly ? <ViewerEmptyState onOpenFile={() => fileInputRef.current?.click()} onOpenLabs={() => setIsLabModalOpen(true)} /> : undefined;
+
   const renderSingleLine = () => (
     <SingleLineCanvas
       devices={project.devices}
@@ -1281,7 +1290,7 @@ export const App: React.FC = () => {
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  // Export Self-Opening Standalone Offline HTML (embeds the student's current wiring)
+  // Save a self-contained offline .html that opens the current wiring view-only
   const handleExportHtml = async () => {
     const exportProject: ElectricalProject = {
       ...project,
@@ -1311,6 +1320,7 @@ export const App: React.FC = () => {
       const dataScript = document.createElement('script');
       dataScript.id = EMBEDDED_PROJECT_ID;
       dataScript.type = 'application/json';
+      dataScript.setAttribute(VIEW_ONLY_ATTRIBUTE, 'true');
       dataScript.textContent = safeJson;
       head.appendChild(dataScript);
       return clone;
@@ -1358,7 +1368,7 @@ export const App: React.FC = () => {
 
     if (!htmlDoc) {
       alert(
-        'HTML export saves a standalone offline webpage when running from WireWise-Standalone.html or the production build. Open WireWise-Standalone.html directly in your browser to save projects as standalone .html files.'
+        'The view-only HTML could not be built here. It works in the web app, the Windows app and saved WireWise pages, not on the development server.'
       );
       return;
     }
@@ -1367,7 +1377,7 @@ export const App: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${fileBase || 'wirewise_wiring'}_${standard}.html`;
+    a.download = `${fileBase || 'wirewise_wiring'}_${standard}_view.html`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1470,6 +1480,19 @@ export const App: React.FC = () => {
     return () => unsubscribe?.();
   }, []);
 
+  // Installed web app: a circuit file shared to WireWise from another app
+  const openSharedRef = useRef(openProject);
+  openSharedRef.current = openProject;
+  useEffect(() => {
+    if (!isSharedLaunch()) return;
+    takeSharedFile()
+      .then((file) => {
+        if (file) openSharedRef.current(file.contents, file.name);
+        else showNotice('The shared file could not be read. Use Open circuit file instead.', 5000);
+      })
+      .catch(() => showNotice('The shared file could not be read. Use Open circuit file instead.', 5000));
+  }, []);
+
   // Load a Lab Lesson (always opens de-energized in Edit Mode; press ▶ Simulate to energize)
   const handleAddRecorderChannel = (channel: Omit<RecorderChannel, 'id'>) => {
     const id = `ch_${Date.now().toString(36)}_${Math.floor(Math.random() * 1000)}`;
@@ -1552,7 +1575,8 @@ export const App: React.FC = () => {
       <input
         ref={fileInputRef}
         type="file"
-        accept={PROJECT_FILE_ACCEPT}
+        // Phones grey out extensions they do not know, so let them pick any file: opening checks it
+        accept={isPhone ? undefined : PROJECT_FILE_ACCEPT}
         onChange={handleFileChange}
         className="hidden"
       />
@@ -1681,7 +1705,7 @@ export const App: React.FC = () => {
           {/* Interactive Device & Conductor Inspector Panel */}
           <DevicePropertiesPanel
             process={project.process}
-            onUpdateProcess={(patch) => setProject((prev) => ({ ...prev, process: { ...(prev.process || DEFAULT_PROCESS), ...patch } }))}
+            onUpdateProcess={(patch) => { if (!isViewOnly) setProject((prev) => ({ ...prev, process: { ...(prev.process || DEFAULT_PROCESS), ...patch } })); }}
             device={inspectorOpen && multiWires.length === 0 ? selectedDevice : null}
             wire={inspectorOpen && multiWires.length === 0 ? project.wires.find(w => w.id === selectedWireId) || null : null}
             wires={inspectorOpen ? multiWires : []}
@@ -1722,6 +1746,7 @@ export const App: React.FC = () => {
               onOpenInspector={() => setInspectorOpen(true)}
               isSimulating={isSimulating}
               isViewOnly={isViewOnly}
+              emptyState={viewerEmptyState}
               snapSize={snapSize}
               onBlockedEdit={handleBlockedEdit}
               onSelectDevice={handleSelectDevice}
@@ -1767,6 +1792,7 @@ export const App: React.FC = () => {
               selectedDeviceId={selectedDeviceId}
               isSimulating={isSimulating}
               onPatchDeviceState={handlePatchDeviceState}
+              readOnly={isViewOnly}
             />
           )}
 
@@ -1787,7 +1813,8 @@ export const App: React.FC = () => {
           )}
 
           {viewMode === 'split' && (
-            <div className="w-full h-full grid grid-cols-2 divide-x divide-border">
+            // Phones stack the two panes: side by side they are too narrow to read
+            <div className={`w-full h-full grid divide-border ${isPhone ? 'grid-rows-2 divide-y' : 'grid-cols-2 divide-x'}`}>
               <div className="w-full h-full relative">
                 <WiringCanvas
                   devices={project.devices}
@@ -1803,6 +1830,7 @@ export const App: React.FC = () => {
                   onOpenInspector={() => setInspectorOpen(true)}
                   isSimulating={isSimulating}
                   isViewOnly={isViewOnly}
+                  emptyState={viewerEmptyState}
                   snapSize={snapSize}
                   onBlockedEdit={handleBlockedEdit}
                   onSelectDevice={handleSelectDevice}
@@ -1864,19 +1892,27 @@ export const App: React.FC = () => {
 
         {/* Right Code Inspector & Engineering HUD */}
         {isHudOpen && (
-          <CodeInspectorHUD
-            report={report}
-            solved={solved}
-            isSimulating={isSimulating}
-            onResetSimulation={handleResetSimulation}
-            onHighlightViolation={handleHighlightViolation}
-            onOpenReference={openReferences}
-            troubleshoot={troubleshoot ? {
-              symptom: scenario?.symptom || ((project.faults?.length ?? 0) > 0 ? 'Something is wrong with this circuit.' : 'No faults loaded yet: open the Troubleshoot panel.'),
-              found: diag.found.length,
-              total: project.faults?.length ?? 0,
-            } : undefined}
-          />
+          <div className={isPhone ? 'absolute inset-0 z-30 flex' : 'contents'}>
+            <CodeInspectorHUD
+              report={report}
+              solved={solved}
+              isSimulating={isSimulating}
+              isViewOnly={isViewOnly}
+              onClose={isPhone ? () => setIsHudOpen(false) : undefined}
+              onResetSimulation={handleResetSimulation}
+              onHighlightViolation={(violation) => {
+                handleHighlightViolation(violation);
+                // On a phone the panel hides the circuit: close it to show the highlighted part
+                if (isPhone) setIsHudOpen(false);
+              }}
+              onOpenReference={openReferences}
+              troubleshoot={troubleshoot ? {
+                symptom: scenario?.symptom || ((project.faults?.length ?? 0) > 0 ? 'Something is wrong with this circuit.' : 'No faults loaded yet: open the Troubleshoot panel.'),
+                found: diag.found.length,
+                total: project.faults?.length ?? 0,
+              } : undefined}
+            />
+          </div>
         )}
 
         {troubleshoot && (
@@ -1936,7 +1972,7 @@ export const App: React.FC = () => {
         />
       )}
 
-      {reportsOpen && <ReportsPanel project={project} initialTab={reportsInitialTab} onChange={(fn) => setProject(fn)} onClose={() => setReportsOpen(false)} energy={{ ledger: energyRef.current, version: energyVersion, reset: () => { energyRef.current = emptyLedger(); setEnergyVersion((v) => v + 1); } }} isSimulating={isSimulating} inspectorErrors={report.violations.filter((v) => v.severity === 'error').length} />}
+      {reportsOpen && <ReportsPanel project={project} initialTab={reportsInitialTab} onChange={(fn) => { if (isViewOnly) showNotice('View-only: changes here are not applied.'); else setProject(fn); }} onClose={() => setReportsOpen(false)} energy={{ ledger: energyRef.current, version: energyVersion, reset: () => { energyRef.current = emptyLedger(); setEnergyVersion((v) => v + 1); } }} isSimulating={isSimulating} inspectorErrors={report.violations.filter((v) => v.severity === 'error').length} />}
 
       {curvesOpen && (
         <CurvesPanel
@@ -1955,6 +1991,7 @@ export const App: React.FC = () => {
 
       {/* Bottom CAD Status Bar */}
       <StatusBar
+        compact={isPhone}
         standard={standard}
         gridVoltage={project.gridVoltage}
         gridFrequency={project.gridFrequency}
@@ -1964,7 +2001,7 @@ export const App: React.FC = () => {
         totalWatts={report.totalConnectedWatts}
         totalAmps={report.totalCurrentAmps}
         troubleshootMode={troubleshoot}
-        onToggleTroubleshoot={() => setTroubleshoot((v) => !v)}
+        onToggleTroubleshoot={isViewOnly ? undefined : () => setTroubleshoot((v) => !v)}
         recorderOpen={recorderOpen}
         onToggleRecorder={() => setRecorderOpen((v) => !v)}
         curvesOpen={curvesOpen}
@@ -2031,7 +2068,7 @@ export const App: React.FC = () => {
         isOpen={isLabModalOpen}
         onClose={() => setIsLabModalOpen(false)}
         onSelectLab={handleSelectLab}
-        onSelectBlank={() => {
+        onSelectBlank={isViewOnly ? undefined : () => {
           setProject(createBlankProject(standard));
           setIsLabModalOpen(false);
         }}

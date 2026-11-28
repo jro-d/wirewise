@@ -33,6 +33,8 @@
 - **Code references** (Help › Code References): ampacities, breaker rules, conductor colours, voltage drop and conduit fill, each labelled with its source or as unverified.
 - **Labs and reports**: guided example wirings, plus load schedule, bill of materials and energy reports.
 - **Project files**: save and open `.wirewise` projects (older `.json` projects still open). The Windows installer opens them on double-click.
+- **Phone viewer**: phones open circuits view-only, offline after one visit. On Android the installed app also receives shared files.
+- **View-only HTML** (File › Save view-only HTML): one self-contained file to send; it opens in a browser and cannot be edited.
 - **Help built in**: a first-run walkthrough, a How to Use guide (`F1`) and release notes under Help › Update Logs.
 
 Devices are generic models of standard devices, not specific brands. WireWise is a training aid: the models are simplified and are no substitute for the official codes or a qualified engineer.

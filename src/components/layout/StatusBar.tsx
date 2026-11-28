@@ -1,5 +1,5 @@
 import React from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
+import { Activity, FileText, TrendingUp, Volume2, VolumeX, Wrench, Zap } from 'lucide-react';
 import { CodeStandard } from '../../types/electrical';
 import { useCadStatus } from '../../utils/cadStatusStore';
 import { useKeybinds } from '../../utils/shortcuts';
@@ -9,6 +9,8 @@ import { useSoundMuted } from '../../utils/soundSettings';
 export type SnapSize = 10 | 5 | 0;
 
 interface StatusBarProps {
+  /** Phone: only the grid summary and the sound switch */
+  compact?: boolean;
   standard: CodeStandard;
   gridVoltage: number;
   gridFrequency: number;
@@ -42,6 +44,7 @@ const SNAP_CYCLE: SnapSize[] = [10, 5, 0];
  * Cursor/zoom/mode values come from a tiny external store so mouse moves never re-render <App/>.
  */
 export const StatusBar: React.FC<StatusBarProps> = ({
+  compact = false,
   standard,
   gridVoltage,
   gridFrequency,
@@ -74,13 +77,32 @@ export const StatusBar: React.FC<StatusBarProps> = ({
     onSnapChange(next);
   };
 
+  if (compact) {
+    return (
+      <footer data-tour="statusbar" className="min-h-8 shrink-0 flex items-center gap-2 px-3 pb-[env(safe-area-inset-bottom)] bg-surface-sunken border-t border-border text-[11px] font-mono text-ink-muted select-none z-20">
+        <span className="min-w-0 flex-1 truncate font-semibold text-ink">
+          {standardLabel} • {gridVoltage}V • {Math.round(totalWatts)}W ({totalAmps.toFixed(2)}A)
+        </span>
+        <button
+          type="button"
+          onClick={() => toggleSound()}
+          aria-pressed={!soundMuted}
+          aria-label="Sound effects"
+          className="flex h-8 w-10 shrink-0 items-center justify-center rounded focus-visible:outline-none focus-visible:shadow-focus"
+        >
+          <SoundIcon className="w-4 h-4" />
+        </button>
+      </footer>
+    );
+  }
+
   return (
     <footer data-tour="statusbar" className="h-7 shrink-0 flex items-center justify-between gap-4 px-3 bg-surface-sunken border-t border-border text-[11px] font-mono text-ink-muted select-none z-20">
       <div className="flex items-center gap-4 min-w-0">
-        <span className="w-28 shrink-0 whitespace-nowrap tabular-nums" title="Cursor position in workbench units">
+        <span className="hidden xl:inline w-28 shrink-0 whitespace-nowrap tabular-nums" title="Cursor position in workbench units">
           X: {Math.round(cursorX)}, Y: {Math.round(cursorY)}
         </span>
-        <span className="w-20 shrink-0 whitespace-nowrap tabular-nums">Zoom: {Math.round(zoom * 100)}%</span>
+        <span className="hidden lg:inline w-20 shrink-0 whitespace-nowrap tabular-nums">Zoom: {Math.round(zoom * 100)}%</span>
         <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={cycleSnap}
@@ -102,7 +124,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
             <SoundIcon className="w-3.5 h-3.5" />
           </button>
         </div>
-        <span className="flex items-center gap-1.5 font-semibold truncate">
+        <span className="hidden xl:flex items-center gap-1.5 font-semibold truncate">
           <span
             className={`w-1.5 h-1.5 rounded-full ${
               wiring ? 'bg-probe' : isSimulating ? 'bg-ok animate-pulse' : 'bg-warning-fill'
@@ -112,7 +134,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
         </span>
       </div>
 
-      <div className="hidden xl:flex shrink-[100] min-w-0 items-center gap-2 text-[10px] text-ink-muted truncate" title="Keyboard shortcuts">
+      <div className="hidden min-[1720px]:flex shrink-[100] min-w-0 items-center gap-2 text-[10px] text-ink-muted truncate" title="Keyboard shortcuts">
         {[
           [getLabel('tool.pan'), 'pan'],
           [getLabel('canvas.fit'), 'fit'],
@@ -141,50 +163,55 @@ export const StatusBar: React.FC<StatusBarProps> = ({
       {onToggleRecorder && (
         <button
           onClick={onToggleRecorder}
+          aria-label="Recorder"
           title="Timing diagram recorder: plot coils, contacts, lamps, voltages and currents against time"
-          className={`mr-2 px-2 py-0.5 rounded border text-[10px] font-semibold shrink-0 transition ${recorderOpen ? 'bg-probe text-on-probe border-probe' : 'bg-surface border-border text-ink hover:bg-surface-hover'}`}
+          className={`mr-2 flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold shrink-0 transition ${recorderOpen ? 'bg-probe text-on-probe border-probe' : 'bg-surface border-border text-ink hover:bg-surface-hover'}`}
         >
-          📈 Recorder
+          <Activity className="w-3 h-3 shrink-0" /><span className="hidden xl:inline">Recorder</span>
         </button>
       )}
 
       {onToggleFaultLevels && (
         <button
           onClick={onToggleFaultLevels}
+          aria-label="Fault levels"
           title="Fault levels: prospective short-circuit current at every device and the interrupting-rating check"
-          className={`mr-2 px-2 py-0.5 rounded border text-[10px] font-semibold shrink-0 transition ${faultLevelsOn ? 'bg-probe text-on-probe border-probe' : 'bg-surface border-border text-ink hover:bg-surface-hover'}`}
+          className={`mr-2 flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold shrink-0 transition ${faultLevelsOn ? 'bg-probe text-on-probe border-probe' : 'bg-surface border-border text-ink hover:bg-surface-hover'}`}
         >
-          ⚡ Fault levels
+          <Zap className="w-3 h-3 shrink-0" /><span className="hidden xl:inline">Fault levels</span>
         </button>
       )}
 
       {onOpenReports && (
         <button
           onClick={onOpenReports}
+          aria-label="Reports"
           title="Reports: load schedule, bill of materials, wire numbering, energy and billing, share link"
-          className="mr-2 px-2 py-0.5 rounded border text-[10px] font-semibold shrink-0 transition bg-surface border-border text-ink hover:bg-surface-hover"
+          className="mr-2 flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold shrink-0 transition bg-surface border-border text-ink hover:bg-surface-hover"
         >
-          📄 Reports
+          <FileText className="w-3 h-3 shrink-0" /><span className="hidden xl:inline">Reports</span>
         </button>
       )}
 
       {onToggleCurves && (
         <button
           onClick={onToggleCurves}
+          aria-label="Curves"
           title="Time-current curves: check selectivity between breakers, fuses and overload relays, motor start and cable damage limits"
-          className={`mr-2 px-2 py-0.5 rounded border text-[10px] font-semibold shrink-0 transition ${curvesOpen ? 'bg-probe text-on-probe border-probe' : 'bg-surface border-border text-ink hover:bg-surface-hover'}`}
+          className={`mr-2 flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold shrink-0 transition ${curvesOpen ? 'bg-probe text-on-probe border-probe' : 'bg-surface border-border text-ink hover:bg-surface-hover'}`}
         >
-          〰 Curves
+          <TrendingUp className="w-3 h-3 shrink-0" /><span className="hidden xl:inline">Curves</span>
         </button>
       )}
 
       {onToggleTroubleshoot && (
         <button
           onClick={onToggleTroubleshoot}
+          aria-label="Troubleshoot"
           title="Troubleshooting mode: hidden faults, symptoms only, hints and a score"
-          className={`mr-3 px-2 py-0.5 rounded border text-[10px] font-semibold shrink-0 transition ${troubleshootMode ? 'bg-probe text-on-probe border-probe' : 'bg-surface border-border text-ink hover:bg-surface-hover'}`}
+          className={`mr-3 flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold shrink-0 transition ${troubleshootMode ? 'bg-probe text-on-probe border-probe' : 'bg-surface border-border text-ink hover:bg-surface-hover'}`}
         >
-          🔧 Troubleshoot
+          <Wrench className="w-3 h-3 shrink-0" /><span className="hidden xl:inline">Troubleshoot</span>
         </button>
       )}
 

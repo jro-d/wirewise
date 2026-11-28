@@ -194,8 +194,10 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
   const soundMuted = useSoundMuted();
   const { getLabel } = useKeybinds();
   const breakpoint = useBreakpoint();
-  const isPhone = isViewOnly ?? breakpoint === 'phone';
-  const isDesktop = breakpoint === 'desktop' && !isPhone;
+  const isPhone = breakpoint === 'phone';
+  const isDesktop = breakpoint === 'desktop';
+  // Editing needs more than a phone screen, and a saved view-only copy never offers it
+  const canEdit = !isPhone && !isViewOnly;
   const btnSize = isDesktop ? 'md' : 'touch';
 
   const fileItems: MenuEntry[] = [
@@ -207,14 +209,14 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
     },
     {
       id: 'open-project',
-      label: 'Open project…',
+      label: isPhone ? 'Open circuit file…' : 'Open project…',
       icon: Upload,
       disabled: isSimulating,
       onSelect: onOpenProject,
     },
     {
       id: 'save-project',
-      label: 'Save project (.wirewise)',
+      label: isViewOnly ? 'Save a copy (.wirewise)' : 'Save project (.wirewise)',
       icon: Download,
       onSelect: onSaveProject,
     },
@@ -222,7 +224,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
   if (onExportHtml) {
     fileItems.push({
       id: 'export-html',
-      label: 'Save standalone HTML',
+      label: 'Save view-only HTML',
       icon: FileCode2,
       onSelect: onExportHtml,
     });
@@ -235,14 +237,16 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
     disabled: trippedCount === 0,
     onSelect: onResetSimulation,
   });
-  fileItems.push({
-    id: 'clear-canvas',
-    label: 'Clear canvas',
-    icon: Trash2,
-    disabled: isSimulating,
-    danger: true,
-    onSelect: onClearCanvas,
-  });
+  if (canEdit) {
+    fileItems.push({
+      id: 'clear-canvas',
+      label: 'Clear canvas',
+      icon: Trash2,
+      disabled: isSimulating,
+      danger: true,
+      onSelect: onClearCanvas,
+    });
+  }
 
   const panelSubmenuItems: MenuEntry[] = [];
   if (onToggleRecorder) {
@@ -344,7 +348,11 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
   ];
 
   const overflowItems: MenuEntry[] = [];
-  if (!isPhone) {
+  // Phones have no File button, so the file actions lead the menu
+  if (isPhone) {
+    overflowItems.push({ kind: 'header', id: 'circuit-header', label: 'Circuit' }, ...fileItems, { kind: 'divider', id: 'overflow-div-circuit' });
+  }
+  if (canEdit) {
     overflowItems.push(
       {
         id: 'lock-selected',
@@ -379,6 +387,8 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
         onSelect: onFlipAllOutlets,
       });
     }
+  }
+  if (!isPhone) {
     if (onToggleDmmMode) {
       overflowItems.push({
         id: 'dmm-mode',
@@ -489,7 +499,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
         </div>
 
         {/* Slot 2: History (Undo / Redo) */}
-        {!isPhone && (
+        {canEdit && (
           <>
             <Divider />
             <div className="flex items-center gap-1 shrink-0">
@@ -569,7 +579,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
           }`}
         >
           <span className={`w-2 h-2 rounded-full ${isSimulating ? 'bg-ok animate-pulse motion-reduce:animate-none' : 'bg-warning-fill'}`} />
-          <span>{isSimulating ? `LIVE (${gridVoltage}V)` : 'EDIT MODE'}</span>
+          <span>{isSimulating ? `LIVE (${gridVoltage}V)` : isViewOnly ? 'VIEW ONLY' : 'EDIT MODE'}</span>
         </div>
 
         <Divider />
@@ -599,7 +609,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
 
         {/* Slot 7: Panels toggles */}
         <div className="flex items-center gap-1 shrink-0">
-          {!isPhone && onToggleTroubleshoot && (
+          {canEdit && onToggleTroubleshoot && (
             <IconButton
               icon={Wrench}
               label={troubleshootMode ? 'Exit troubleshooting mode' : 'Toggle troubleshooting mode'}
@@ -608,7 +618,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
               size={btnSize}
             />
           )}
-          {!isPhone && (
+          {canEdit && (
             <IconButton
               icon={Library}
               label={isLibraryOpen ? 'Hide component library' : 'Show component library'}

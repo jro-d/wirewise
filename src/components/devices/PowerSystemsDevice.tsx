@@ -28,7 +28,9 @@ export const PowerSystemsDevice: React.FC<DeviceProps> = (props) => {
   const { width: W, height: H, type, state } = device;
   const patch = makePatch(props);
   const tag = deviceTag(device) || '';
-  const tTop = H * (device.terminals[0]?.relY ?? 0.08);
+  // A source such as the PV string has terminals only at the bottom: its face then starts at the top
+  const topTerm = device.terminals.find((t) => t.relY <= 0.5);
+  const tTop = H * (topTerm?.relY ?? 0.08);
   const botTy = H * (device.terminals.find((t) => t.relY > 0.5)?.relY ?? 0.92);
   const topBayY = tTop - 8;
   const botBayY = botTy - 8;
@@ -41,7 +43,7 @@ export const PowerSystemsDevice: React.FC<DeviceProps> = (props) => {
     <g transform={`translate(${device.x}, ${device.y})`} className="select-none">
       {din && <DinClip cx={cx} y={H} />}
       <Housing w={W} h={H} m="light" rx={4} />
-      <Bay x={3} y={topBayY} w={W - 6} h={16} />
+      {topTerm && <Bay x={3} y={topBayY} w={W - 6} h={16} />}
       <Bay x={3} y={botBayY} w={W - 6} h={16} />
       <Face x={3} y={faceY} w={W - 6} h={faceH} />
       <Nameplate x={3} y={faceY + 2} w={W - 6} h={9} tag={tag} center={center} text={text} size={4.6} />

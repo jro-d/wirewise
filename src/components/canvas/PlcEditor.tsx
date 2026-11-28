@@ -18,6 +18,8 @@ interface PlcEditorProps {
   isSimulating: boolean;
   /** Merge a state patch into a device (programs, run mode, forces) */
   onPatchDeviceState: (deviceId: string, patch: Record<string, any>) => void;
+  /** View-only: monitor and force I/O, but never change the program */
+  readOnly?: boolean;
 }
 
 const PALETTE: { title: string; kinds: { kind: LadderElementKind; label: string; hint: string }[] }[] = [
@@ -73,11 +75,11 @@ function addressOptions(kind: LadderElementKind): string[] {
  * PLC program editor: palette, rungs, element properties, symbol table, validation, and a Monitor mode that shows the
  * live scan (power flow, timer and counter values) and lets you force inputs and outputs.
  */
-export const PlcEditor: React.FC<PlcEditorProps> = ({ devices, selectedDeviceId, isSimulating, onPatchDeviceState }) => {
+export const PlcEditor: React.FC<PlcEditorProps> = ({ devices, selectedDeviceId, isSimulating, onPatchDeviceState, readOnly = false }) => {
   const plcs = devices.filter((d) => d.type === 'plc_micro_controller' || d.type === 'plc_24vdc_16io' || d.type === 'plc_24vdc_32io');
   const [plcId, setPlcId] = React.useState<string | null>(null);
   const plc = plcs.find((d) => d.id === (plcId ?? selectedDeviceId)) || plcs[0] || null;
-  const [mode, setMode] = React.useState<'edit' | 'monitor'>('edit');
+  const [mode, setMode] = React.useState<'edit' | 'monitor'>(readOnly ? 'monitor' : 'edit');
   const [selectedEl, setSelectedEl] = React.useState<string | null>(null);
   const [selectedRung, setSelectedRung] = React.useState<string | null>(null);
   const [history, setHistory] = React.useState<PlcProgram[]>([]);
@@ -89,7 +91,7 @@ export const PlcEditor: React.FC<PlcEditorProps> = ({ devices, selectedDeviceId,
       <div className="flex-1 flex items-center justify-center text-sm text-ink-muted p-8 text-center">
         <div>
           <div className="text-ink font-semibold mb-1">No PLC on the canvas</div>
-          Place a Micro PLC or a 24 V DC PLC from the library to program it here.
+          {readOnly ? 'This circuit has no PLC program to show.' : 'Place a Micro PLC or a 24 V DC PLC from the library to program it here.'}
         </div>
       </div>
     );
@@ -105,12 +107,13 @@ export const PlcEditor: React.FC<PlcEditorProps> = ({ devices, selectedDeviceId,
   const monitoring = mode === 'monitor';
 
   const commit = (next: PlcProgram) => {
+    if (readOnly) return;
     setHistory((h) => [...h.slice(-30), program]);
     onPatchDeviceState(plc.id, { plcProgram: next, program: 'user' });
   };
   const undo = () => {
     const prev = history[history.length - 1];
-    if (!prev) return;
+    if (!prev || readOnly) return;
     setHistory((h) => h.slice(0, -1));
     onPatchDeviceState(plc.id, { plcProgram: prev, program: 'user' });
   };

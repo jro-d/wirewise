@@ -3,6 +3,8 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App';
 import { initDesktopBridge, isTauriDesktop } from './utils/desktopBridge';
+// Listens for the browser's install offer from the start: it can arrive before React mounts
+import './utils/installApp';
 import './index.css';
 
 // Register window.wirewiseDesktop bridge before App mounts when running inside Tauri

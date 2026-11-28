@@ -2,7 +2,7 @@
  * The "How to Use WireWise" guide. Key names use the tokens described in utils/keyText.
  * Search looks at section titles and row labels.
  */
-export type HelpSectionId = 'start' | 'controls' | 'wiring' | 'testing' | 'standards';
+export type HelpSectionId = 'start' | 'controls' | 'wiring' | 'testing' | 'phone' | 'standards';
 
 export interface HelpRow {
   label: string;
@@ -115,6 +115,23 @@ export const HELP_SECTIONS: HelpSection[] = [
           { label: 'PLC', text: 'The PLC program, with its inputs and outputs.' },
           { label: 'Floor Plan', text: 'Draw rooms, place linked symbols and set wire lengths from home runs.' },
           { label: 'Reports', text: 'Load schedule, bill of materials, wire numbers, energy, graded labs, safe isolation and share links.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'phone',
+    title: 'Phone, offline and sharing',
+    short: 'Phone',
+    lead: 'A phone opens circuits to look at. Everything stays on your device: no file is uploaded.',
+    groups: [
+      {
+        rows: [
+          { label: 'View-only on phones', text: 'Pan, zoom, read the findings, operate switches and run the simulation. Editing needs a tablet or computer.' },
+          { label: 'Open a circuit', text: 'Open circuit file reads .wirewise, older .json and saved .html files. Save a received file to the phone first.' },
+          { label: 'Work offline', text: 'Open the web app once with a connection. After that it opens without one.' },
+          { label: 'Install it', text: 'Android: choose Install app, then you can share a file straight to WireWise. iPhone: Share, then Add to Home Screen.' },
+          { label: 'View-only HTML', text: 'File, then Save view-only HTML, makes one file that opens in a browser and cannot be edited. Send the .wirewise file when someone needs to edit.' },
         ],
       },
     ],

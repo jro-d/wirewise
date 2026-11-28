@@ -77,6 +77,8 @@ interface WiringCanvasProps {
   } | null;
   /** View-only phone mode: allows pan/zoom and simulation/probing, blocks all edits */
   isViewOnly?: boolean;
+  /** Replaces the editing instructions on an empty workbench */
+  emptyState?: React.ReactNode;
 }
 
 export const WiringCanvas: React.FC<WiringCanvasProps> = ({
@@ -123,6 +125,7 @@ export const WiringCanvas: React.FC<WiringCanvasProps> = ({
   meggerVolts = 500,
   onMeggerVolts,
   isViewOnly = false,
+  emptyState,
 }) => {
   const getFitBounds = React.useCallback(() => {
     if (devices.length === 0) return null;
@@ -652,7 +655,12 @@ export const WiringCanvas: React.FC<WiringCanvasProps> = ({
       />
 
       {/* Empty workbench onboarding */}
-      {devices.length === 0 && (
+      {devices.length === 0 && emptyState && (
+        <div className="absolute inset-0 z-[5] flex overflow-y-auto p-3" onPointerDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
+          <div className="m-auto w-full max-w-md">{emptyState}</div>
+        </div>
+      )}
+      {devices.length === 0 && !emptyState && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-[5]" style={{ paddingLeft: insetLeft }}>
           <div className="max-w-md text-center bg-surface/90 border border-border rounded-lg px-6 py-5 shadow-2 backdrop-blur">
             <div className="text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-ink-muted mb-1">Empty workbench</div>

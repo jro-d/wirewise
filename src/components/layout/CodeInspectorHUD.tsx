@@ -18,6 +18,9 @@ interface CodeInspectorHUDProps {
   /** Edit Mode shows a static (de-energized) audit; Simulation Mode shows live results */
   isSimulating?: boolean;
   onResetSimulation: () => void;
+  isViewOnly?: boolean;
+  /** Phone: the panel fills the screen and closes itself */
+  onClose?: () => void;
   onHighlightViolation?: (violation: CodeViolation) => void;
   /** Open the References panel at a rule or a section */
   onOpenReference?: (target: ReferenceTarget) => void;
@@ -34,6 +37,8 @@ export const CodeInspectorHUD: React.FC<CodeInspectorHUDProps> = ({
   onResetSimulation,
   onHighlightViolation,
   onOpenReference,
+  isViewOnly = false,
+  onClose,
   troubleshoot,
 }) => {
   const [isHazardDismissed, setIsHazardDismissed] = useState(false);
@@ -80,10 +85,10 @@ export const CodeInspectorHUD: React.FC<CodeInspectorHUDProps> = ({
   }
 
   return (
-    <aside data-tour="inspector" className="wirewise-console wirewise-scroll-dark w-[21.5rem] shrink-0 bg-console border-l-2 border-console-line shadow-2 flex flex-col h-full overflow-hidden select-none z-10 font-sans text-console-ink">
+    <aside data-tour="inspector" className={`wirewise-console wirewise-scroll-dark ${onClose ? 'w-full' : 'w-[21.5rem] border-l-2'} shrink-0 bg-console border-console-line shadow-2 flex flex-col h-full overflow-hidden select-none z-10 font-sans text-console-ink`}>
       {/* Header */}
-      <div className="p-3.5 border-b border-console-line bg-console-raised flex items-center justify-between shadow-sm">
-        <div>
+      <div className="p-3.5 border-b border-console-line bg-console-raised flex items-center justify-between gap-2 shadow-sm">
+        <div className="mr-auto min-w-0">
           <span className="text-[11px] font-semibold text-console-muted uppercase tracking-[0.08em] font-display block">
             LIVE COMPLIANCE AUDIT
           </span>
@@ -105,6 +110,11 @@ export const CodeInspectorHUD: React.FC<CodeInspectorHUDProps> = ({
         <span className="text-[10px] px-2.5 py-0.5 rounded-full font-mono font-bold bg-console text-console-readout border border-console-line">
           {pack.name}
         </span>
+        {onClose && (
+          <button type="button" onClick={onClose} aria-label="Close code inspector" className="-my-2 -mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-console-muted hover:text-console-ink focus-visible:outline-none focus-visible:shadow-focus">
+            <X className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
       <div className="wirewise-scroll-dark flex-1 overflow-y-auto p-3 space-y-3">
@@ -118,7 +128,7 @@ export const CodeInspectorHUD: React.FC<CodeInspectorHUDProps> = ({
         >
           {isSimulating
             ? '● LIVE — results reflect the energized circuit'
-            : '○ EDIT MODE — static wiring, polarity & gauge audit (grid de-energized)'}
+            : `○ ${isViewOnly ? 'VIEW ONLY' : 'EDIT MODE'} — static wiring, polarity & gauge audit (grid de-energized)`}
         </div>
         {/* COMPACT SHOCK HAZARD ALERT PILL */}
         {fatalShockViolations.length > 0 && !isHazardDismissed && (
@@ -334,7 +344,7 @@ export const CodeInspectorHUD: React.FC<CodeInspectorHUDProps> = ({
                       >
                         {viol.articleRef}
                       </button>
-                      <span className="text-console-muted">{STATUS_LABEL[status]}</span>
+                      {STATUS_LABEL[status] !== viol.articleRef && <span className="text-console-muted">{STATUS_LABEL[status]}</span>}
                     </div>
 
                     <p className="text-[11px] text-console-ink mb-2 leading-relaxed">

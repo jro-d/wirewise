@@ -70,8 +70,9 @@ export const Tooltip: React.FC<TooltipProps> = ({
         clearTimer();
         setOpen(false);
       }}
-      onFocus={() => {
-        if (!disabled) setOpen(true);
+      onFocus={(e) => {
+        // Keyboard focus only: a tap also focuses the button and would leave the label covering the screen
+        if (!disabled && e.target.matches(':focus-visible')) setOpen(true);
       }}
       onBlur={() => {
         clearTimer();
