@@ -5,6 +5,7 @@
 import type { CodeStandard, ElectricalProject } from '../types/electrical';
 import { createBlankProject } from '../data/labTemplates';
 import { toEditModeDevices } from './deviceState';
+import { embeddedProjectText } from './embeddedProject';
 import { migrateLegacyProject } from './projectMigration';
 
 export const PROJECT_FILE_EXTENSION = '.wirewise';
@@ -13,7 +14,7 @@ export const PROJECT_FILE_FORMAT = 'wirewise-project';
 export const PROJECT_FILE_VERSION = 1;
 export const PROJECT_FILE_MIME = 'application/vnd.wirewise.project+json';
 /** For the file picker. octet-stream lets tablets, which do not know the extension, still select the file. */
-export const PROJECT_FILE_ACCEPT = `${PROJECT_FILE_EXTENSION},.json,${PROJECT_FILE_MIME},application/json,application/octet-stream`;
+export const PROJECT_FILE_ACCEPT = `${PROJECT_FILE_EXTENSION},.json,.html,${PROJECT_FILE_MIME},application/json,application/octet-stream,text/html`;
 
 /** A problem worth telling the user about, in words they can act on */
 export class ProjectFileError extends Error {}
@@ -34,12 +35,13 @@ export function serializeProjectFile(project: ElectricalProject, appVersion: str
   return JSON.stringify({ ...header, ...project, devices: toEditModeDevices(project.devices) }, null, 2);
 }
 
-/** Reads a .wirewise or older .json project: upgraded to the current devices and de-energized. */
+/** Reads a .wirewise, older .json or saved .html project: upgraded to the current devices and de-energized. */
 export function parseProjectFile(text: string): ElectricalProject {
   let data: any;
   try {
     // Some editors add a byte order mark when saving
-    data = JSON.parse(text.replace(/^﻿/, ''));
+    const body = text.replace(/^\uFEFF/, '');
+    data = JSON.parse(body.trimStart().startsWith('<') ? embeddedProjectText(body) ?? body : body);
   } catch {
     throw new ProjectFileError(NOT_A_PROJECT);
   }

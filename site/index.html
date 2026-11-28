@@ -153,6 +153,8 @@
     .alt a:hover { border-color: var(--accent); }
     .alt a.guide-link { border-color: var(--accent); }
     .alt i { font-style: normal; margin: 0 8px; opacity: .5; }
+    .mobile-only { display: none; }
+
     .mobile-note {
       display: none;
       margin: 12px 0 0;
@@ -241,7 +243,7 @@
       .step > div { gap: 6px; }
     }
     @media (max-width: 767.98px), (max-height: 500px) and (pointer: coarse) {
-      .browser-only { display: none; }
+      .mobile-only { display: inline; }
       .mobile-note { display: block; }
       .wide-only { display: none; }
       .narrow-only { display: inline; }
@@ -287,9 +289,9 @@
 
     <p class="meta rise" id="meta">Windows 10 / 11 &middot; 64-bit</p>
     <p class="alt rise">
-      <a id="portable" href="https://github.com/jro-d/wirewise/releases/latest">Portable</a><span class="browser-only"><i>/</i><a href="app/">Open in browser</a></span><i>/</i><a class="guide-link" href="#guide">Setup guide &darr;</a>
+      <a id="portable" href="https://github.com/jro-d/wirewise/releases/latest">Portable</a><span><i>/</i><a href="app/">Open in browser<span class="mobile-only"> (view only)</span></a></span><i>/</i><a class="guide-link" href="#guide">Setup guide &darr;</a>
     </p>
-    <p class="mobile-note rise">Open in browser is available on desktop and tablet / iPad only.</p>
+    <p class="mobile-note rise">On a phone WireWise opens view-only: open circuit files, read findings and run the simulation. Edit on a computer or tablet.</p>
   </main>
 
   <section class="guide" id="guide" aria-labelledby="guide-title">
@@ -392,14 +394,14 @@
             <span class="num" aria-hidden="true">3</span>
             <div>
               <h4>Work offline</h4>
-              <p>Prefer a file? In the app, open the File menu and choose Save standalone HTML. Open that file from your disk any time, with no connection.</p>
-              <code class="file">your_project_PEC.html</code>
+              <p>To send a circuit for viewing, open the File menu and choose Save view-only HTML. The file opens in a browser with no connection and cannot be edited.</p>
+              <code class="file">your_project_PEC_view.html</code>
             </div>
           </li>
         </ol>
         <p class="note">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
-          <span><strong>Phones open view-only.</strong> The browser app is for desktop and tablet. On a phone you can open shared circuits and look around, but not edit.</span>
+          <span><strong>Phones open view-only.</strong> Open the app once, then add it to your home screen: it works offline and opens the .wirewise files you receive. Editing needs a computer or tablet.</span>
         </p>
       </div>
 

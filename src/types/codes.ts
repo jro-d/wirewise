@@ -8,7 +8,7 @@ export interface WireGaugeStandard {
   crossSectionMm2: number;
   awgEquivalent?: string;
   ampacityCopper75C: number; // Amps rating (THHN/THWN or PVC in conduit)
-  maxBreakerAmps: number;    // PEC 240.4(D) / IEC limit
+  maxBreakerAmps: number;    // largest breaker the standard allows on this conductor
   resistanceOhmPerKm: number; // at 75°C
   approxOuterDiameterMm: number;
 }

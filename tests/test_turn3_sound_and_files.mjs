@@ -170,6 +170,9 @@ for (const name of ['desktop_take_opened_file', 'desktop:open-file']) {
 }
 // A re-run must not leave Pages with two artifacts of one name
 const deploy = fs.readFileSync('.github/workflows/deploy.yml', 'utf8');
-assert.equal(deploy.match(/github-pages-\$\{\{ github\.run_attempt \}\}/g)?.length, 2);
+assert.match(deploy, /name=github-pages-\$\{\{ github\.run_attempt \}\}/);
+// Deploying is its own job (a re-run reuses the built artifact) and tries twice
+assert.match(deploy, /needs: build/);
+assert.equal(deploy.match(/artifact_name: \$\{\{ needs\.build\.outputs\.artifact \}\}/g)?.length, 2);
 
 console.log('Turn 3 sound and file tests passed');

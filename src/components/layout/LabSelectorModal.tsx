@@ -7,7 +7,8 @@ interface LabSelectorModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectLab: (lesson: LabLesson) => void;
-  onSelectBlank: () => void;
+  /** Omitted in view-only mode, which cannot build on a blank canvas */
+  onSelectBlank?: () => void;
 }
 
 export const LabSelectorModal: React.FC<LabSelectorModalProps> = ({
@@ -219,18 +220,20 @@ export const LabSelectorModal: React.FC<LabSelectorModalProps> = ({
         </div>
 
         {/* Footer: Blank Sandbox option */}
-        <div className="px-6 py-3.5 border-t border-border bg-surface flex items-center justify-between shrink-0">
-          <div className="text-xs text-ink-muted">
-            Want to start from a completely clean, empty canvas?
+        {onSelectBlank && (
+          <div className="px-6 py-3.5 border-t border-border bg-surface flex items-center justify-between shrink-0">
+            <div className="text-xs text-ink-muted">
+              Want to start from a completely clean, empty canvas?
+            </div>
+            <button
+              onClick={onSelectBlank}
+              className="flex items-center gap-1.5 px-4 py-2 bg-ink hover:bg-ink text-surface text-xs font-bold rounded-md transition shadow-sm"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-warning" />
+              <span>Open Blank Canvas</span>
+            </button>
           </div>
-          <button
-            onClick={onSelectBlank}
-            className="flex items-center gap-1.5 px-4 py-2 bg-ink hover:bg-ink text-surface text-xs font-bold rounded-md transition shadow-sm"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-warning" />
-            <span>Open Blank Canvas</span>
-          </button>
-        </div>
+        )}
       </div>
     </div>
   );
