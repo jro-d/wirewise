@@ -52,7 +52,7 @@ console.log('--- Test instruments ---');
   assert.equal(measureEarthResistance(d, 'mdol_pit').ok, false);
   assert.equal(measureEarthResistance(d, 'mdol_m1').primary, 'NO ELECTRODE');
   const report = analyzeCodeCompliance(d, wires, solveCircuit(clone(d), wires, 'PEC', 440), 'PEC', 440);
-  assert.ok(report.violations.some((v) => v.id.startsWith('viol_high_earth_resistance_') && v.severity === 'info'));
+  assert.ok(report.violations.some((v) => v.id.startsWith('viol_high_earth_resistance_') && v.severity === (report.activeStandards === 'PEC' ? 'error' : 'info')));
   console.log('✓ earth tester reads the pit; a high value raises an info note (no clause cited)');
 }
 {

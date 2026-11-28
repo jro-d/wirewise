@@ -63,7 +63,7 @@ export const LAB_LESSONS: LabLesson[] = normalizeLabLayouts([
     description: 'A realistic Philippine residential branch circuit built from standard (brand-neutral) devices: 2P Main Breaker on DIN rail, Octagonal Orange PVC Junction Box distributing to a 2P 30A Enclosed Safety Breaker for a 1.5 HP Inverter Air Conditioner (PEC Art. 4.40), and a Wide-Series Combo Plate (1-Way Switch controlling a ceiling light + Neon Red Pilot Lamp + Universal 3-Prong Grounded Outlet).',
     objectives: [
       'Understand how Philippine residential installations use 2-pole breakers for 230V line-to-line electrical systems.',
-      'Inspect the 2P 30A Safety Breaker local disconnect installed within sight of the 1.5 HP Air Conditioner (PEC 4.40.2.1).',
+      'Inspect the 2P 30A Safety Breaker local disconnect installed within sight of the 1.5 HP Air Conditioner (PEC 4.40.2.1, unverified).',
       'Examine the Wide-Series Combo Plate in Rear View and trace the common live jumper strap across the switch, pilot lamp, and convenience receptacle.',
       'Toggle the Safety Breaker cover open/closed to inspect the internal 2P bolt-on breaker mechanism, copper lugs, and equipment grounding.',
     ],
@@ -447,7 +447,7 @@ export const LAB_LESSONS: LabLesson[] = normalizeLabLayouts([
     difficulty: 'Beginner',
     description: 'A 2-wire non-grounded circuit lacking both an Equipment Grounding Conductor (EGC) and an RCD. Inspect the Code Inspector HUD to see how the PEC compliance engine flags the absence of human shock protection.',
     objectives: [
-      'Observe the code violations flagged in the HUD (PEC 2.50.6.13 ungrounded receptacle and PEC 2.10.1.8 missing GFCI).',
+      'Observe the advisories in the HUD: ungrounded receptacle and missing RCD / GFCI. Click a clause to see how far it is confirmed.',
       'Understand why non-GFCI breakers fail to protect humans: a 20A breaker requires 20,000mA to trip, but 50mA is fatal to a human.',
       'Practice dragging wires and adding an EGC ground wire to fix the violations.'
     ],
@@ -494,7 +494,7 @@ export const LAB_LESSONS: LabLesson[] = normalizeLabLayouts([
     difficulty: 'Beginner',
     description: 'Fundamental branch lighting circuit. The Phase conductor is routed through the single-pole wall switch, creating a switched hot leg to the lamp. The Neutral conductor returns directly to the panel busbar.',
     objectives: [
-      'Understand why the switch must interrupt the ungrounded Phase wire (PEC 4.4.1.2) and never the Neutral.',
+      'Understand why the switch must interrupt the ungrounded Phase wire (PEC 4.4.1.2, unverified) and never the Neutral.',
       'Toggle the wall switch to observe real-time circuit solution: voltage, current flow, and tungsten filament illumination.',
       'Inspect wire gauge ampacity: 14 AWG (2.0 mm²) copper wire protected by a 10A lighting breaker.'
     ],
@@ -539,14 +539,14 @@ export const LAB_LESSONS: LabLesson[] = normalizeLabLayouts([
   {
     id: 'lab-lighting-switched-neutral',
     title: 'Wiring Mistake: Switched Neutral Electrocution Hazard',
-    subtitle: 'PEC 4.4.1.2 & 4.10.10.2 Violation: 230V Shock at Bulb Base',
+    subtitle: 'Switched Neutral Violation: 230V Shock at Bulb Base',
     category: 'lighting',
     badge: 'Deadly Mistake',
     difficulty: 'Intermediate',
     description: 'In this deadly scenario, the single-pole switch is mistakenly installed on the Neutral return wire instead of the Phase feed. The lamp still turns on and off when you click the switch, tricking students into thinking it is fine — but when switched OFF, the lamp threaded screw shell remains continuously energized at 230V live!',
     objectives: [
       'Observe that the lamp illuminates even with inverted polarity, creating a deceptive false sense of security.',
-      'Notice the HUD alert: ⚡ FATAL ELECTROCUTION HAZARD: Switched Neutral (PEC 4.4.1.2).',
+      'Notice the HUD alert: ⚡ FATAL ELECTROCUTION HAZARD: Switched Neutral.',
       'Understand the real-world hazard: Anyone changing the lightbulb who accidentally brushes against the brass screw base will be electrocuted to earth.',
       'Correct the wiring by rerouting the Phase wire through the switch.'
     ],
@@ -793,7 +793,7 @@ export const LAB_LESSONS: LabLesson[] = normalizeLabLayouts([
       'Understand the purpose of a wire nut (twist-on connector): mechanically joining and insulating 3 or more conductors.',
       'See how the Octagonal J-Box groups splices: Live splice group, Neutral splice group, and Earth splice group.',
       'Observe the electric fan spinning and socket TV running concurrently from the single branched feeder.',
-      'Learn PEC 3.0.1.14 rules: all splices MUST be enclosed inside an approved junction box, never free-air in walls.'
+      'Splicing practice (PEC 3.0.1.14, unverified): all splices MUST be enclosed inside an approved junction box, never free-air in walls.'
     ],
     project: {
       id: 'proj_splice_tutorial',
@@ -866,14 +866,14 @@ export const LAB_LESSONS: LabLesson[] = normalizeLabLayouts([
     difficulty: 'Intermediate',
     description: 'Dedicated 230V branch circuit engineered for a 1.5 HP inverter split-type air conditioner (1200W). Protected by a 2P 20A breaker with continuous grounding. Features illuminated "16°C COOL" digital readout and motorized airflow louvers.',
     objectives: [
-      'Learn PEC Article 4.40: room air conditioners must be supplied by an individual dedicated branch circuit.',
+      'Room air conditioner practice (PEC Article 4.40, unverified): room air conditioners must be supplied by an individual dedicated branch circuit.',
       'Verify the continuous green Equipment Grounding Conductor preventing touch-voltage hazards on the metal chassis.',
       'Check starting vs continuous ampacity on the HUD: 1200W draws ~5.22A continuous operating current.'
     ],
     project: {
       id: 'proj_ac_dedicated',
       title: 'Dedicated 1.5 HP Air Conditioning Circuit',
-      description: 'PEC 4.40 compliant dedicated branch circuit with inverter indoor unit.',
+      description: 'Dedicated branch circuit with inverter indoor unit.',
       codeStandard: 'PEC',
       gridVoltage: 230,
       gridFrequency: 60,
@@ -1131,7 +1131,7 @@ export const LAB_LESSONS: LabLesson[] = normalizeLabLayouts([
     description: 'In System B, incoming conductors land on the top screw terminals, and brass bridge tabs feed current through to the bottom screws to power the next receptacle down the line. If a device is removed, downstream receptacles lose neutral return.',
     objectives: [
       'Trace how power hops from outlet to outlet through the device body screws.',
-      'Notice the HUD alert: PEC Art. 3.0.1.13(B) requires continuity of grounded neutral conductor not to depend on receptacle terminal screws.',
+      'Notice the HUD advisory: downstream neutral continuity should not depend on receptacle terminal screws (PEC 3.0.1.13(B), unverified).',
       'Contrast this with System A (Pigtail Splice).'
     ],
     project: {

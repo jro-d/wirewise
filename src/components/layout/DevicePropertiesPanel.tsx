@@ -163,6 +163,7 @@ export const DevicePropertiesPanel: React.FC<DevicePropertiesPanelProps> = ({
               <span className="font-mono font-semibold text-ink">
                 {device.pecReference || 'PEC 2017'}
               </span>
+              {device.pecReference && <span className="block text-[10px] text-ink-muted">Unverified: confirm in your copy of the code</span>}
             </div>
             {faultKa != null && (
               <div className="col-span-2" title="Prospective short-circuit current at this device's input (ohmic method, resistive only)">
@@ -422,7 +423,7 @@ export const DevicePropertiesPanel: React.FC<DevicePropertiesPanelProps> = ({
               ))}
             </div>
             <span className="text-[9px] text-ink-muted mt-1 block">
-              30mA is mandatory for personnel shock protection (PEC 2.10.1.8 / IEC 60364-4-41).
+              30 mA is the level for shock protection: IEC 60364-4-41 Cl. 411.3.3 asks for it on socket-outlets, and PEC names GFCI locations (2.10.1.8, unverified).
             </span>
           </div>
         </div>
@@ -484,7 +485,7 @@ export const DevicePropertiesPanel: React.FC<DevicePropertiesPanelProps> = ({
               ))}
             </div>
             <span className="text-[9px] text-ink-muted mt-1 block">
-              PEC 4.40.2.1: Disconnecting means must be within sight from air-conditioning equipment.
+              Disconnecting means must be within sight from air-conditioning equipment (PEC 4.40.2.1, unverified).
             </span>
           </div>
         </div>
@@ -586,7 +587,7 @@ export const DevicePropertiesPanel: React.FC<DevicePropertiesPanelProps> = ({
               </button>
             </div>
             <span className="text-[9px] text-ink-muted mt-1 block">
-              PEC 3.14.2.2: Standard 2"×4" utility box volume 230 cm³ (14.0 in³). Max 7× 2.0mm² conductors.
+              Standard 2"×4" utility box volume 230 cm³ (14.0 in³), max 7× 2.0mm² conductors (PEC 3.14.2.2, unverified).
             </span>
           </div>
         </div>

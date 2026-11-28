@@ -29,25 +29,27 @@ export const RELEASES: Release[] = [
   {
     version: '1.1.0',
     date: null,
-    summary: 'Guided help, easier navigation, WireWise project files and clearer diagrams.',
+    summary: 'Guided help, easier navigation, code references, WireWise project files and clearer diagrams.',
     changes: {
       new: [
         { lead: 'New Installation Guide.', text: 'Six short steps that start on your first launch.' },
         { lead: 'How to Use panel and Update Logs.', text: 'A guide and the notes for every release, under Help.' },
         { lead: 'Pan tool, Trackpad mode and shortcuts.', text: 'Move around without a clickable scroll wheel, and rebind any key.' },
-        { lead: 'WireWise project files.', text: 'Projects save as .wirewise files, which the installed Windows app opens.' },
-        { lead: 'Sound effects switch.', text: 'More electrical sounds, with an on and off switch that is remembered.' },
+        { lead: 'WireWise project files and sound switch.', text: 'The Windows app opens .wirewise files. More sounds, with a remembered on and off switch.' },
+        { lead: 'Code References.', text: 'PEC and IEC values and rules, each with its source and how far it is confirmed.' },
       ],
       improved: [
         { lead: 'Control ladder.', text: 'A vertical IEC layout with shared trunks, path numbers and contact cross-references.' },
         { lead: 'Single-line diagram.', text: 'Supply, protection and loads are drawn in clear tiers.' },
         { lead: 'PLC view.', text: 'A monitor strip shows the inputs and outputs while the program runs.' },
-        { lead: 'Windows menu.', text: 'Help has the same guide and release notes as the app.' },
+        { lead: 'Windows menu.', text: 'Help has the same guide, references and release notes as the app.' },
+        { lead: 'Code Inspector.', text: 'Mandatory and advisory findings are separated, and each clause opens its rule. Voltage drop is advice.' },
       ],
       fixed: [
         { lead: 'Standard menu.', text: 'IEC 60364 is always listed at 50 Hz.' },
         { lead: 'Save standalone HTML.', text: 'The saved page from the web app now works offline.' },
         { lead: 'Download page on phones.', text: 'Open in browser is hidden where the editor is not available.' },
+        { lead: 'Breaker limits.', text: 'Corrected to 70 A for PEC 22 mm², and 50 A and 63 A for IEC 10 and 16 mm².' },
       ],
     },
   },

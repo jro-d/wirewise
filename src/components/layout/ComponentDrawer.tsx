@@ -466,7 +466,7 @@ export const ComponentDrawer: React.FC<ComponentDrawerProps> = ({
                   )}
                   {inspectedDef.pecReference && (
                     <div className="col-span-2 px-2 py-1.5 rounded bg-surface-sunken border border-border">
-                      <dt className="text-[9px] font-mono text-ink-muted uppercase">Code Reference</dt>
+                      <dt className="text-[9px] font-mono text-ink-muted uppercase">Code Reference (unverified)</dt>
                       <dd className="font-semibold text-ink">{inspectedDef.pecReference}</dd>
                     </div>
                   )}

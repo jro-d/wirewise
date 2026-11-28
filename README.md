@@ -29,7 +29,8 @@
 - **Wiring workbench**: place breakers, contactors, motors, PLCs, sensors and more, route conductors, then press **Simulate** to energize the circuit.
 - **Linked views**: realistic workbench, ladder diagram, single-line diagram and PLC editor.
 - **Live solver**: trips on short circuit, overload and earth leakage, with motors, timers and control circuits behaving as wired.
-- **Code inspector**: PEC 2017 or IEC 60364 checks on conductor size, protection, colours and grounding.
+- **Code inspector**: PEC 2017 or IEC 60364 checks on conductor size, protection, polarity and grounding, split into mandatory violations and advisories.
+- **Code references** (Help › Code References): ampacities, breaker rules, conductor colours, voltage drop and conduit fill, each labelled with its source or as unverified.
 - **Labs and reports**: guided example wirings, plus load schedule, bill of materials and energy reports.
 - **Project files**: save and open `.wirewise` projects (older `.json` projects still open). The Windows installer opens them on double-click.
 - **Help built in**: a first-run walkthrough, a How to Use guide (`F1`) and release notes under Help › Update Logs.
@@ -52,6 +53,8 @@ npm run dev        # run locally
 npm run build      # type-check and build into dist/
 npm test           # smoke tests
 ```
+
+Standard values and rules live in `src/data/standards`, one pack per code. Every item records its source and verification status; to add a code, add its id to `CodeStandard` and write a pack.
 
 Before tagging a release, add its notes to `src/data/changelog.ts` (the app shows them after updating).
 

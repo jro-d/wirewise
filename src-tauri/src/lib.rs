@@ -565,6 +565,8 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry
     // handles the keys (including any rebinding), so each press acts once.
     let open_help_item =
         MenuItemBuilder::with_id("open_help", "How to Use WireWise…\tF1").build(app)?;
+    let references_item =
+        MenuItemBuilder::with_id("open_references", "Code References…").build(app)?;
     let restart_walkthrough_item =
         MenuItemBuilder::with_id("restart_walkthrough", "Restart Walkthrough").build(app)?;
     let help_keybinds_item =
@@ -579,6 +581,7 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry
 
     let help_menu = SubmenuBuilder::new(app, "Help")
         .item(&open_help_item)
+        .item(&references_item)
         .item(&restart_walkthrough_item)
         .separator()
         .item(&help_keybinds_item)
@@ -684,6 +687,9 @@ pub fn run() {
             }
             "open_help" => {
                 let _ = app.emit("desktop:open-help", ());
+            }
+            "open_references" => {
+                let _ = app.emit("desktop:open-references", ());
             }
             "restart_walkthrough" => {
                 let _ = app.emit("desktop:restart-walkthrough", ());

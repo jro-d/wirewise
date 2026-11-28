@@ -1,5 +1,6 @@
 import type { ElectricalDevice, ElectricalWire, CodeStandard } from '../types/electrical';
-import { getWireStandards, DEMAND_FACTORS, STANDARD_BREAKER_SIZES } from '../data/standardsData';
+import { getWireStandards, DEMAND_FACTORS } from '../data/standardsData';
+import { STANDARDS } from '../data/standards';
 import { INTERRUPTING_TYPES, seriesLinks } from './shortCircuit';
 
 /**
@@ -46,9 +47,6 @@ export function loadSpec(dev: ElectricalDevice): LoadSpec | null {
       return null;
   }
 }
-
-/** Standard overcurrent device sizes (A) the main breaker suggestion is picked from. Same table as standardsData. */
-export const BREAKER_SIZES = STANDARD_BREAKER_SIZES;
 
 const key = (d: string, t: string) => `${d}:${t}`;
 
@@ -279,7 +277,7 @@ export function buildLoadSchedule(
 
   const basisVa = totalDemandVa ?? totalVa;
   const mainAmps = threePhaseSupply ? basisVa / (Math.sqrt(3) * volts) : basisVa / volts;
-  const suggestedMainAmps = rows.length ? BREAKER_SIZES.find((s) => s >= mainAmps) ?? null : null;
+  const suggestedMainAmps = rows.length ? STANDARDS[standard].breakerSizes.find((s) => s >= mainAmps) ?? null : null;
   const feeder = suggestedMainAmps ? gauges.find((g) => g.maxBreakerAmps >= suggestedMainAmps) : null;
 
   return {

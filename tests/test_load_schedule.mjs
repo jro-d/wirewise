@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { dev, wire } from './helpers.mjs';
 import { LAB_LESSONS } from '../src/data/labTemplates.ts';
 import { solveCircuit } from '../src/core/circuitSolver.ts';
-import { buildLoadSchedule, scheduleToCsv, loadSpec, BREAKER_SIZES } from '../src/core/loadSchedule.ts';
+import { buildLoadSchedule, scheduleToCsv, loadSpec } from '../src/core/loadSchedule.ts';
 import { DEMAND_FACTORS } from '../src/data/standardsData.ts';
+import { STANDARDS } from '../src/data/standards/index.ts';
 
 const N = { color: '#0f172a', conductorRole: 'return_neutral' };
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -47,7 +48,8 @@ console.log('\n--- A small hand-checked circuit ---');
   assert.equal(withDf.totalDemandVa, 1200);
   assert.equal(withDf.suggestedMainBasis, 'demand');
   assert.deepEqual(withDf.missingDemandTypes, []);
-  assert.ok(BREAKER_SIZES.includes(withDf.suggestedMainAmps));
+  assert.ok(STANDARDS.PEC.breakerSizes.includes(withDf.suggestedMainAmps));
+  assert.equal(buildLoadSchedule(devices, wires, 'IEC', 230).suggestedMainAmps, 10, 'each standard suggests from its own rating list');
   // a too-large breaker for the conductor is noted
   const over = buildLoadSchedule([devices[0], dev('mcb_1p', 'q', { ratedAmps: 32 }), devices[2]], wires, 'PEC', 230);
   assert.match(over.rows[0].notes, /above the 20 A limit/);

@@ -64,6 +64,8 @@ export function initDesktopBridge(): void {
       listenEvent<void>('desktop:open-update-logs', () => callback()),
     onOpenStandardsNotice: (callback: () => void) =>
       listenEvent<void>('desktop:open-standards-notice', () => callback()),
+    onOpenReferences: (callback: () => void) =>
+      listenEvent<void>('desktop:open-references', () => callback()),
     takeOpenedFile: () => invoke<OpenedProjectFile | null>('desktop_take_opened_file'),
     onOpenFile: (callback: () => void) =>
       listenEvent<void>('desktop:open-file', () => callback()),

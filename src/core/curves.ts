@@ -1,7 +1,8 @@
 import type { ElectricalDevice, ElectricalWire } from '../types/electrical';
 import type { CodeStandard } from '../types/electrical';
 import { MOTOR_START_SEC, timeToTrip, type TripCurveKind } from './tripCurves';
-import { CABLE_DAMAGE_K, getWireStandards } from '../data/standardsData';
+import { getWireStandards } from '../data/standardsData';
+import { STANDARDS } from '../data/standards';
 
 /**
  * Time-current coordination curves. Everything comes from tripCurves.ts (the single source of truth for the
@@ -146,8 +147,8 @@ export interface CableLimitSpec {
 export function cableLimitSpec(wire: ElectricalWire, standard: CodeStandard): CableLimitSpec | null {
   const std = getWireStandards(standard).find((s) => s.name === wire.wireGauge);
   if (!std) return null;
-  const { k, needsVerification } = CABLE_DAMAGE_K.copper_pvc;
-  return { wireId: wire.id, label: `Cable ${wire.wireGauge}`, area: std.crossSectionMm2, k, kNeedsVerification: needsVerification };
+  const { value: k, cite } = STANDARDS[standard].cableK;
+  return { wireId: wire.id, label: `Cable ${wire.wireGauge}`, area: std.crossSectionMm2, k, kNeedsVerification: cite.status !== 'official' };
 }
 
 /**
