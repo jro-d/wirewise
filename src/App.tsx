@@ -51,6 +51,8 @@ import { HelpPanel } from './components/help/HelpPanel';
 import { UpdateLogsModal, WhatsNewModal } from './components/help/ReleaseNotes';
 import { Walkthrough, WalkthroughExit } from './components/help/Walkthrough';
 import type { HelpSectionId } from './data/helpContent';
+import { ReferencesPanel } from './components/references/ReferencesPanel';
+import type { ReferenceTarget } from './data/standards';
 import type { TourAction } from './data/walkthroughSteps';
 import { RELEASES } from './data/changelog';
 import { APP_VERSION } from './utils/appVersion';
@@ -63,7 +65,7 @@ const CURRENT_RELEASE = RELEASES.find((r) => r.version === APP_VERSION);
 
 type ViewMode = 'realistic' | 'split' | 'ladder' | 'schematic' | 'plc' | 'plan';
 /** Help, What's New and Update Logs: one open at a time */
-type GuidePanel = { kind: 'help'; section: HelpSectionId } | { kind: 'whats-new' } | { kind: 'updates' };
+type GuidePanel = { kind: 'help'; section: HelpSectionId } | { kind: 'references'; target?: ReferenceTarget } | { kind: 'whats-new' } | { kind: 'updates' };
 
 function loadEmbeddedProject(): ElectricalProject | null {
   try {
@@ -317,6 +319,12 @@ export const App: React.FC = () => {
     setGuidePanel({ kind: 'help', section });
   };
 
+  const openReferences = (target?: ReferenceTarget) => {
+    settleWhatsNew(false);
+    closeOtherDialogs();
+    setGuidePanel({ kind: 'references', target });
+  };
+
   const openUpdateLogs = () => {
     settleWhatsNew(false);
     guideStore.setUnreadNotes(false);
@@ -381,6 +389,7 @@ export const App: React.FC = () => {
       bridge.onRestartWalkthrough?.(restartWalkthrough),
       bridge.onOpenUpdateLogs?.(openUpdateLogs),
       bridge.onOpenStandardsNotice?.(() => openHelp('standards')),
+      bridge.onOpenReferences?.(() => openReferences()),
     ];
     return () => unsubscribe.forEach((off) => off?.());
     // The handlers only call state setters and the guide store, so the first render's versions stay valid
@@ -1626,6 +1635,7 @@ export const App: React.FC = () => {
         onOpenHelp={openHelp}
         onRestartWalkthrough={isViewOnly ? undefined : restartWalkthrough}
         onOpenUpdateLogs={openUpdateLogs}
+        onOpenReferences={() => openReferences()}
         hasUnreadNotes={unreadNotes}
       />
 
@@ -1860,6 +1870,7 @@ export const App: React.FC = () => {
             isSimulating={isSimulating}
             onResetSimulation={handleResetSimulation}
             onHighlightViolation={handleHighlightViolation}
+            onOpenReference={openReferences}
             troubleshoot={troubleshoot ? {
               symptom: scenario?.symptom || ((project.faults?.length ?? 0) > 0 ? 'Something is wrong with this circuit.' : 'No faults loaded yet: open the Troubleshoot panel.'),
               found: diag.found.length,
@@ -1988,6 +1999,10 @@ export const App: React.FC = () => {
             setIsKeybindsOpen(true);
           }}
         />
+      )}
+
+      {guidePanel?.kind === 'references' && (
+        <ReferencesPanel layout={breakpoint} standard={standard} target={guidePanel.target} onClose={() => setGuidePanel(null)} />
       )}
 
       {guidePanel?.kind === 'whats-new' && CURRENT_RELEASE && (

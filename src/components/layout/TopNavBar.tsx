@@ -4,6 +4,7 @@ import {
   Activity,
   AlignHorizontalJustifyCenter,
   AlignVerticalJustifyCenter,
+  BookMarked,
   BookOpen,
   CircleHelp,
   Download,
@@ -126,6 +127,7 @@ interface TopNavBarProps {
   /** Omitted on phones, where the walkthrough does not run */
   onRestartWalkthrough?: () => void;
   onOpenUpdateLogs: () => void;
+  onOpenReferences: () => void;
   /** What's New was closed without "Got it": a dot marks Help until Update Logs is opened */
   hasUnreadNotes?: boolean;
 }
@@ -185,6 +187,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
   onOpenHelp,
   onRestartWalkthrough,
   onOpenUpdateLogs,
+  onOpenReferences,
   hasUnreadNotes = false,
 }) => {
   const theme = useTheme();
@@ -308,6 +311,8 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
       onSelect: () => onOpenHelp(),
     },
   ];
+  const referencesItem: MenuEntry = { id: 'help-references', label: 'Code References', icon: BookMarked, onSelect: onOpenReferences };
+  helpItems.push(referencesItem);
   if (onRestartWalkthrough && !isPhone) {
     helpItems.push({ id: 'help-walkthrough', label: 'Restart Walkthrough', icon: RotateCcw, onSelect: onRestartWalkthrough });
   }
@@ -410,6 +415,8 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
       active: standard === 'IEC',
       onSelect: () => onStandardChange('IEC'),
     },
+    // Touch layouts list it in the Help group below
+    ...(isDesktop ? [{ ...referencesItem, id: 'open-references' }] : []),
     { kind: 'divider', id: 'overflow-div-theme' },
     {
       id: 'toggle-theme',

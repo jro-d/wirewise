@@ -39,6 +39,7 @@ export interface WireWiseDesktopBridge {
   onRestartWalkthrough?: (callback: () => void) => () => void;
   onOpenUpdateLogs?: (callback: () => void) => () => void;
   onOpenStandardsNotice?: (callback: () => void) => () => void;
+  onOpenReferences?: (callback: () => void) => () => void;
   /** The file waiting to be opened, if any. Each file is handed over once. */
   takeOpenedFile?: () => Promise<OpenedProjectFile | null>;
   onOpenFile?: (callback: () => void) => () => void;

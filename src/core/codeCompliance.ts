@@ -1,11 +1,12 @@
 import { ElectricalDevice, ElectricalWire, CodeStandard } from '../types/electrical';
 import { CodeViolation, ElectricalAnalysisReport } from '../types/codes';
+import { STANDARDS, citeLabel, type RuleId } from '../data/standards';
 import { getWireStandards, CONDUIT_FILL_STANDARDS } from '../data/standardsData';
 import { SolvedCircuit } from './circuitSolver';
 import { parsePhysicalLadder } from './ladderEngine';
 import { findAcDcCrossWires } from './dcDomain';
 import { EARTH_NOTE_OHMS } from './instruments';
-import { checkInterruptingRatings, formatKa, type FaultLevels } from './shortCircuit';
+import { checkInterruptingRatings, formatKa, seriesLinks, type FaultLevels } from './shortCircuit';
 
 /** Devices that live inside a distribution board or motor control enclosure (internal panel jumpers, not branch conduit runs) */
 const PANEL_DEVICE_TYPES = new Set([
@@ -108,6 +109,48 @@ function findSwitchInFeed(dev: ElectricalDevice, devices: ElectricalDevice[], wi
   return walk(dev.id, 'l');
 }
 
+/**
+ * True when a 30 mA residual current device lies between the supply and this device: walks from its input
+ * terminals through wires and pass-through devices until it meets one.
+ */
+function isRcdOnSupplySide(dev: ElectricalDevice, devices: ElectricalDevice[], wires: ElectricalWire[]): boolean {
+  const byId = new Map(devices.map(d => [d.id, d]));
+  const queue = dev.terminals.filter(t => /^(in|l1|l2|l3)/.test(t.id)).map(t => [dev.id, t.id]);
+  const seen = new Set(queue.map(([d, t]) => `${d}:${t}`));
+  const visit = (devId: string, terminalId: string) => {
+    const key = `${devId}:${terminalId}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    queue.push([devId, terminalId]);
+  };
+  while (queue.length) {
+    const [devId, terminalId] = queue.shift()!;
+    const here = byId.get(devId);
+    if (here && here.id !== dev.id) {
+      // Reached at its load side, a device sits between the supply and the start: go on upstream through it
+      const atLoadSide = /^(out|load|t[123])/.test(terminalId);
+      if (atLoadSide && RCD_PROTECTION_TYPES.has(here.type) && !(Number(here.state.sensitivityMa) > 30)) return true;
+      const joinsAll = here.category === 'busbar' || here.type === 'terminal_block' || here.type === 'distribution_block';
+      if (atLoadSide || joinsAll) {
+        for (const [a, b] of seriesLinks(here)) {
+          if (a === terminalId) visit(devId, b);
+          if (b === terminalId) visit(devId, a);
+        }
+      }
+    }
+    for (const w of wires) {
+      if (w.fromDeviceId === devId && w.fromTerminalId === terminalId) visit(w.toDeviceId, w.toTerminalId);
+      if (w.toDeviceId === devId && w.toTerminalId === terminalId) visit(w.fromDeviceId, w.fromTerminalId);
+    }
+  }
+  return false;
+}
+
+type Finding = Omit<CodeViolation, 'codeStandard' | 'ruleId' | 'severity' | 'articleRef' | 'status' | 'clauseStatus'> & {
+  /** Only when the circumstances change how serious this rule is */
+  severity?: CodeViolation['severity'];
+};
+
 export function analyzeCodeCompliance(
   devices: ElectricalDevice[],
   wires: ElectricalWire[],
@@ -118,8 +161,22 @@ export function analyzeCodeCompliance(
 ): ElectricalAnalysisReport {
   const violations: CodeViolation[] = [];
   const wireStandards = getWireStandards(standard);
+  const pack = STANDARDS[standard];
+  // Severity, clause and verification status come from the standard's pack, so a new code needs no change here
+  const report = (ruleId: RuleId, finding: Finding) => {
+    const rule = pack.rules[ruleId];
+    violations.push({
+      ...finding,
+      codeStandard: standard,
+      ruleId,
+      severity: finding.severity ?? rule.severity,
+      articleRef: citeLabel(pack, rule.cite),
+      status: rule.cite.status,
+      clauseStatus: rule.cite.clauseStatus,
+    });
+  };
 
-  // 1. Check Wire Sizing & Overcurrent Protection (PEC 240.4(D) / IEC 60364-5-52)
+  // 1. Wire sizing and overcurrent protection
   for (const wire of wires) {
     const fromDev = devices.find(d => d.id === wire.fromDeviceId);
     const toDev = devices.find(d => d.id === wire.toDeviceId);
@@ -133,12 +190,9 @@ export function analyzeCodeCompliance(
     if (breaker && wireStd && !coilLead) {
       const breakerAmps = breaker.state.ratedAmps || 16;
       if (breakerAmps > wireStd.maxBreakerAmps) {
-        violations.push({
+        report('ampacity', {
           id: `viol_ampacity_${wire.id}`,
-          codeStandard: standard,
-          severity: 'error',
           category: 'ampacity',
-          articleRef: standard === 'PEC' ? 'PEC 2.40.1.4(D) / Table 3.10.2.6' : 'IEC 60364-5-52 Table 52',
           title: 'Conductor Protected by Oversized Circuit Breaker',
           message: `Wire gauge ${wire.wireGauge} has maximum permissible protection of ${wireStd.maxBreakerAmps}A, but is connected to a ${breakerAmps}A breaker (${breaker.name || breaker.id}).`,
           affectedDeviceId: breaker.id,
@@ -149,7 +203,7 @@ export function analyzeCodeCompliance(
     }
   }
 
-  // 2. Check Voltage Drop (PEC 2.10.1.19 / IEC 60364-5-52)
+  // 2. Voltage drop: advice in both codes, so never an error
   let maxBranchVd = 0;
   for (const wire of wires) {
     const vdPercent = solved.wireVoltageDropPercents[wire.id] || 0;
@@ -157,15 +211,15 @@ export function analyzeCodeCompliance(
       maxBranchVd = vdPercent;
     }
 
-    if (vdPercent > 3.0) {
-      violations.push({
+    const { branchPercent, totalPercent, overBranch, summary } = pack.voltageDrop;
+    if (vdPercent > branchPercent) {
+      const wellOver = vdPercent > totalPercent;
+      report('voltage_drop', {
         id: `viol_vd_${wire.id}`,
-        codeStandard: standard,
-        severity: vdPercent > 5.0 ? 'error' : 'warning',
+        severity: wellOver ? 'warning' : overBranch,
         category: 'voltage_drop',
-        articleRef: standard === 'PEC' ? 'PEC 2.10.1.19(FPN 4) & 2.15.1.2(A)(3)' : 'IEC 60364-5-52 Cl. 525',
-        title: 'Excessive Branch Circuit Voltage Drop',
-        message: `Voltage drop along wire is ${vdPercent.toFixed(2)}% (limit is 3.0% for branch circuits, 5.0% total feeder + branch).`,
+        title: wellOver ? `Voltage Drop Above ${totalPercent}%` : `Voltage Drop Above ${branchPercent}%`,
+        message: `Voltage drop along this wire is ${vdPercent.toFixed(2)}%. ${summary}`,
         affectedWireId: wire.id,
         recommendation: `Increase wire cross-sectional area or shorten the run distance to minimize $I^2R$ power loss.`
       });
@@ -177,14 +231,12 @@ export function analyzeCodeCompliance(
     if (dev.type !== 'fuse_holder_1p' && dev.type !== 'fuse_switch_disconnector_3p') continue;
     const onNeutral = dev.terminals.some(t => solved.nodePotentials[`${dev.id}:${t.id}`] === 'neutral');
     if (!onNeutral) continue;
-    violations.push({
+    const relaxed = pack.rules.neutral_fuse.severity === 'error' && isRcdOnSupplySide(dev, devices, wires);
+    report('neutral_fuse', {
       id: `viol_neutral_fuse_${dev.id}`,
-      codeStandard: standard,
-      severity: 'warning',
+      severity: relaxed ? 'warning' : undefined,
       category: 'shock_hazard',
       hazardLevel: 'code_infraction',
-      // Clause intentionally left for the user to confirm against their copy of the code
-      articleRef: standard === 'PEC' ? 'PEC 2017 (clause to be verified)' : 'IEC 60364-4-43 (clause to be verified)',
       title: 'Fuse in the Neutral Conductor',
       message: `${dev.name || dev.id} sits in a neutral conductor of a TN system. If the neutral link blows or is removed, the load stays connected to the live conductor with no return path, so exposed parts can become live.`,
       affectedDeviceId: dev.id,
@@ -192,7 +244,7 @@ export function analyzeCodeCompliance(
     });
   }
 
-  // 3. Grounding & Bonding Verification (PEC 2.50 / IEC 60364-4-41)
+  // 3. Grounding and bonding
   // Check sockets
   for (const dev of devices) {
     if (dev.type === 'socket_duplex' || dev.type === 'socket_schuko' || dev.type === 'modular_combo_plate') {
@@ -201,12 +253,9 @@ export function analyzeCodeCompliance(
         (w.toDeviceId === dev.id && (w.toTerminalId === 'ground' || w.toTerminalId === 'earth' || w.toTerminalId === 'rec_pe'))
       );
       if (!gndWire) {
-        violations.push({
+        report('receptacle_grounding', {
           id: `viol_gnd_${dev.id}`,
-          codeStandard: standard,
-          severity: 'warning',
           category: 'grounding',
-          articleRef: standard === 'PEC' ? 'PEC 2.50.6.13 & 4.6.1.4(B)' : 'IEC 60364-4-41 Cl. 411.3',
           title: 'Unconnected Equipment Grounding Conductor (EGC)',
           message: `Receptacle (${dev.name || dev.id}) is operating ungrounded without an Equipment Grounding Conductor connected to its ground screw.`,
           affectedDeviceId: dev.id,
@@ -214,18 +263,15 @@ export function analyzeCodeCompliance(
         });
       }
 
-      // Check for Daisy-Chain feed-through on neutrals (PEC 3.0.1.13(B) Educational Guidance)
+      // Neutral fed through a receptacle (educational guidance, PEC only)
       const hasNeutralFeedThrough = wires.some(w => 
         (w.fromDeviceId === dev.id && w.fromTerminalId === 'neutral_out') ||
         (w.toDeviceId === dev.id && w.toTerminalId === 'neutral_out')
       );
       if (hasNeutralFeedThrough && standard === 'PEC') {
-        violations.push({
+        report('neutral_feedthrough', {
           id: `viol_daisy_${dev.id}`,
-          codeStandard: 'PEC',
-          severity: 'info',
           category: 'polarity',
-          articleRef: 'PEC 2017 Art. 3.0.1.13(B)',
           title: 'Receptacle Neutral Feed-Through (Daisy-Chain Topology B)',
           message: `Receptacle (${dev.name || dev.id}) bridges neutral downstream via its terminal screws. If this device is pulled for servicing or a screw loosens, downstream loads will lose return continuity.`,
           affectedDeviceId: dev.id,
@@ -238,13 +284,10 @@ export function analyzeCodeCompliance(
         (w.toDeviceId === dev.id && (w.toTerminalId === 'ground' || w.toTerminalId === 'pe'))
       );
       if (!gndWire) {
-        violations.push({
+        report('appliance_grounding', {
           id: `viol_chassis_gnd_${dev.id}`,
-          codeStandard: standard,
-          severity: 'error',
           category: 'shock_hazard',
           hazardLevel: 'fatal_electrocution',
-          articleRef: standard === 'PEC' ? 'PEC 2.50.6.1 & 4.40.6.1' : 'IEC 60364-4-41 Cl. 411.3',
           title: `⚡ DEADLY TOUCH HAZARD: ${dev.name} Chassis Ungrounded`,
           message: `${dev.name} metal casing has no Equipment Grounding Conductor (EGC). In the event of internal insulation degradation or wet splash, touch voltage will reach lethal ${gridVoltage}V, causing fatal electrocution upon human touch!`,
           affectedDeviceId: dev.id,
@@ -254,7 +297,7 @@ export function analyzeCodeCompliance(
     }
   }
 
-  // 4. Polarity & Switched Neutral Electrocution Hazards (PEC 4.4.1.2 & 2.0.1.10)
+  // 4. Polarity and switched neutral
   // Check for Switched Neutral on single-pole switches
   for (const sw of devices) {
     if (sw.type === 'switch_1gang' || sw.type === 'modular_combo_plate') {
@@ -270,13 +313,10 @@ export function analyzeCodeCompliance(
       );
 
       if (isSwitchingNeutral) {
-        violations.push({
+        report('switched_neutral', {
           id: `viol_switched_neutral_${sw.id}`,
-          codeStandard: standard,
-          severity: 'error',
           category: 'shock_hazard',
           hazardLevel: 'fatal_electrocution',
-          articleRef: standard === 'PEC' ? 'PEC 2017 Art. 4.4.1.2 & 4.10.10.2' : 'IEC 60364-4-46 Cl. 464.1',
           title: '⚡ FATAL ELECTROCUTION HAZARD: Switched Neutral',
           message: `Single-pole switch (${sw.name || sw.id}) is interrupting the Neutral conductor instead of Phase! When switched OFF, the lamp socket threaded screw shell remains continuously energized at ${gridVoltage}V live, creating a fatal shock hazard during bulb replacement.`,
           affectedDeviceId: sw.id,
@@ -290,13 +330,10 @@ export function analyzeCodeCompliance(
 
       // A Schuko plug is reversible, so line/neutral swapped at the receptacle is not a polarity fault
       if (sw.type !== 'socket_schuko' && lPot === 'neutral' && nPot === 'live') {
-        violations.push({
+        report('reversed_polarity', {
           id: `viol_reversed_polarity_${sw.id}`,
-          codeStandard: standard,
-          severity: 'error',
           category: 'shock_hazard',
           hazardLevel: 'fatal_electrocution',
-          articleRef: standard === 'PEC' ? 'PEC 2017 Art. 2.0.1.10 & 4.6.1.2' : 'IEC 60364-5-53 Cl. 536.2',
           title: '⚡ REVERSED POLARITY: Hot & Neutral Inverted on Receptacle',
           message: `Receptacle (${sw.name || sw.id}) has Phase connected to the Neutral terminal and Neutral connected to the Hot terminal. Internal appliance single-pole power switches will be on the neutral side, leaving appliance internals hot at ${gridVoltage}V even when turned off!`,
           affectedDeviceId: sw.id,
@@ -310,13 +347,10 @@ export function analyzeCodeCompliance(
   if (solved.sparks.length > 0) {
     for (const spark of solved.sparks) {
       const isArc = spark.severity === 'arc_flash';
-      violations.push({
+      report('short_circuit', {
         id: `viol_dead_short_${spark.id}`,
-        codeStandard: standard,
-        severity: 'error',
         category: 'shock_hazard',
         hazardLevel: 'fire_risk',
-        articleRef: standard === 'PEC' ? 'PEC 2017 Art. 2.40.1.1 & 1.10.1.9' : 'IEC 60364-4-43',
         title: isArc ? '💥 CRITICAL: Phase-to-Phase Arc Flash Fault' : '💥 CRITICAL: Direct Dead Short Circuit Fault Active',
         message: spark.message,
         recommendation: isArc
@@ -326,17 +360,14 @@ export function analyzeCodeCompliance(
     }
   }
 
-  // 4b. Motor control: overload protection & reversing interlocks (PEC 4.30 / IEC 60204-1)
+  // 4b. Motor control: overload protection and reversing interlocks
   const motors = devices.filter(d => d.type === 'motor_ac_industrial' || d.type === 'pump_booster_3p' || d.type === 'motor_6lead_star_delta');
   const contactors = devices.filter(d => d.type === 'contactor_3p');
   const hasTor = devices.some(d => d.type === 'thermal_overload_relay' || d.type === 'mpcb_3p'); // an MPCB has the class 10 overload element built in
   if (motors.length > 0 && contactors.length > 0 && !hasTor) {
-    violations.push({
+    report('motor_overload', {
       id: 'viol_motor_overload_missing',
-      codeStandard: standard,
-      severity: 'warning',
       category: 'ampacity',
-      articleRef: standard === 'PEC' ? 'PEC 2017 Art. 4.30.3.32 (Motor Overload Protection)' : 'IEC 60204-1 Cl. 7.3',
       title: 'Motor Running Overload Protection Missing',
       message: 'A contactor-controlled motor has no thermal overload relay. A locked rotor or single-phasing condition will overheat the windings before the MCB responds.',
       affectedDeviceId: motors[0].id,
@@ -346,13 +377,9 @@ export function analyzeCodeCompliance(
   // Series arcing at a loose terminal, and a CT secondary left open
   for (const dev of devices) {
     if (dev.state.looseTerminal && dev.state.arcing) {
-      violations.push({
+      report('loose_terminal', {
         id: `viol_loose_terminal_${dev.id}`,
-        codeStandard: standard,
-        severity: 'warning',
         category: 'ampacity',
-        // Clause intentionally left for the user to confirm against their copy of the code
-        articleRef: standard === 'PEC' ? 'PEC 2017 (clause to be verified)' : 'IEC 60364-4-42 (clause to be verified)',
         title: 'Loose Terminal Arcing (Fire Hazard)',
         message: `${dev.name || dev.id} has a loose terminal that is arcing under load. An ordinary breaker sees a normal current and will not trip; the heat can ignite surrounding material.`,
         affectedDeviceId: dev.id,
@@ -360,13 +387,10 @@ export function analyzeCodeCompliance(
       });
     }
     if (dev.type === 'current_transformer' && dev.state.openSecondary) {
-      violations.push({
+      report('ct_open_secondary', {
         id: `viol_ct_open_secondary_${dev.id}`,
-        codeStandard: standard,
-        severity: 'error',
         category: 'shock_hazard',
         hazardLevel: 'touch_shock',
-        articleRef: 'IEC 61869-2 (clause to be verified)',
         title: 'Current Transformer With Open Secondary',
         message: `${dev.name || dev.id} carries primary current while its secondary S1-S2 is open. The secondary voltage climbs to a dangerous level and can destroy the CT.`,
         affectedDeviceId: dev.id,
@@ -374,33 +398,35 @@ export function analyzeCodeCompliance(
       });
     }
   }
-  // Information only: a high-resistance earth electrode (no code limit is cited; the level is a rule of thumb)
-  for (const pit of devices.filter(d => d.type === 'ground_pit')) {
+  // Earth electrodes: where the code sets a limit, a single electrode above it breaks the rule. Otherwise it is advice.
+  const pits = devices.filter(d => d.type === 'ground_pit');
+  for (const pit of pits) {
     const ohms = Number(pit.state.earthResistanceOhms);
-    if (Number.isFinite(ohms) && ohms > EARTH_NOTE_OHMS) {
-      violations.push({
-        id: `viol_high_earth_resistance_${pit.id}`,
-        codeStandard: standard,
-        severity: 'info',
-        category: 'grounding',
-        // No clause cited on purpose: confirm the limit that applies against your copy of the code
-        articleRef: standard === 'PEC' ? 'PEC 2017 (limit to be verified)' : 'IEC 60364 (limit to be verified)',
-        title: 'High Earth Electrode Resistance',
-        message: `${pit.name || pit.id} measures ${ohms} Ω to earth, above the ${EARTH_NOTE_OHMS} Ω rule-of-thumb level. Earth faults may not draw enough current to trip protection quickly.`,
-        affectedDeviceId: pit.id,
-        recommendation: 'Measure with the earth tester, then add rods, lengthen the rod or improve the soil contact until the value meets the limit your code sets.'
-      });
-    }
+    const limit = pack.electrodeLimitOhms;
+    const level = limit ?? EARTH_NOTE_OHMS;
+    if (!Number.isFinite(ohms) || ohms <= level) continue;
+    const alone = limit !== null && pits.length === 1;
+    report('earth_resistance', {
+      id: `viol_high_earth_resistance_${pit.id}`,
+      severity: alone ? pack.rules.earth_resistance.severity : 'info',
+      category: 'grounding',
+      title: alone ? 'Single Earth Electrode Above the Limit' : 'High Earth Electrode Resistance',
+      message: alone
+        ? `${pit.name || pit.id} measures ${ohms} Ω to earth. A single electrode above ${level} Ω must be supplemented by another one.`
+        : limit !== null
+          ? `${pit.name || pit.id} measures ${ohms} Ω to earth, above ${level} Ω. Another electrode is present: confirm that it is bonded and far enough away.`
+          : `${pit.name || pit.id} measures ${ohms} Ω to earth, above the ${level} Ω rule-of-thumb level. Earth faults may not draw enough current to trip protection quickly.`,
+      affectedDeviceId: pit.id,
+      recommendation: alone
+        ? 'Add a second electrode at least 1.8 m away and bond it, or lower the resistance of this one below the limit.'
+        : 'Measure with the earth tester, then add rods, lengthen the rod or improve the soil contact.'
+    });
   }
   // 24 V DC control wiring must never be joined to AC line / neutral conductors
   for (const x of findAcDcCrossWires(devices, wires)) {
-    violations.push({
+    report('ac_dc_mix', {
       id: `viol_ac_dc_mix_${x.wire.id}`,
-      codeStandard: standard,
-      severity: 'error',
       category: 'polarity',
-      // Clause intentionally left for the user to confirm against their copy of the code
-      articleRef: 'IEC 60204-1 (clause to be verified)',
       title: 'AC and DC Circuits Connected',
       message: `${x.dcDevice.name || x.dcDevice.id} (24 V DC) is wired to the same net as ${x.acDevice.name || x.acDevice.id} (AC line / neutral). The two systems must stay separate; the 24 V supply shuts down and the DC devices can be destroyed.`,
       affectedDeviceId: x.dcDevice.id,
@@ -411,13 +437,9 @@ export function analyzeCodeCompliance(
   // Information only: a motor with no phase-failure / phase-sequence protection
   if (motors.length > 0 && !devices.some(d => d.type === 'phase_monitor_relay')) {
     for (const motor of motors) {
-      violations.push({
+      report('phase_protection', {
         id: `viol_motor_no_phase_protection_${motor.id}`,
-        codeStandard: standard,
-        severity: 'info',
         category: 'ampacity',
-        // Clause intentionally left for the user to confirm against their copy of the code
-        articleRef: standard === 'PEC' ? 'PEC 2017 (clause to be verified)' : 'IEC 60204-1 (clause to be verified)',
         title: 'Motor Without Phase Protection',
         message: `${motor.name || motor.id} has no phase-failure / phase-sequence relay. A lost phase leaves it single-phasing, and swapped phases reverse it, with nothing to stop the starter.`,
         affectedDeviceId: motor.id,
@@ -432,12 +454,9 @@ export function analyzeCodeCompliance(
     );
     const mainWired = wires.some(w => w.fromDeviceId === tor.id || w.toDeviceId === tor.id);
     if (mainWired && !ncWired) {
-      violations.push({
+      report('overload_contact', {
         id: `viol_tor_nc_${tor.id}`,
-        codeStandard: standard,
-        severity: 'error',
         category: 'ampacity',
-        articleRef: standard === 'PEC' ? 'PEC 2017 Art. 4.30.3.32' : 'IEC 60947-4-1',
         title: 'Overload Relay 95-96 Not in the Control Circuit',
         message: `${tor.name} carries motor current but its 95-96 trip contact is not wired — a thermal trip will never drop out the contactor.`,
         affectedDeviceId: tor.id,
@@ -477,13 +496,10 @@ export function analyzeCodeCompliance(
             .every(path => path.some(e => e.deviceId === other.id && e.contactKey === 'aux_nc'));
         };
         if (!interlocked(a, b) || !interlocked(b, a)) {
-          violations.push({
+          report('interlock', {
             id: `viol_interlock_${a.id}_${b.id}`,
-            codeStandard: standard,
-            severity: 'error',
             category: 'shock_hazard',
             hazardLevel: 'fire_risk',
-            articleRef: standard === 'PEC' ? 'PEC 2017 Art. 4.30.7 / IEC 60204-1 Cl. 9.3.4' : 'IEC 60204-1 Cl. 9.3.4',
             title: '⚠ Contactor Pair Without Electrical Interlock',
             message: `${a.state.tag || a.name} and ${b.state.tag || b.name} share the same motor terminal circuit, but their coils are not cross-interlocked through each other's 21-22 NC contacts. Closing both simultaneously creates a phase-to-phase short.`,
             affectedDeviceId: !interlocked(a, b) ? a.id : b.id,
@@ -494,25 +510,25 @@ export function analyzeCodeCompliance(
     }
   }
 
-  // 5. RCD Protection on Wet Areas & Sockets (PEC 2.10.1.8 / IEC 60364-4-41)
+  // 5. RCD protection on sockets and wet areas
   // A 100 / 300 mA RCCB protects against fire, not against shock: only IΔn <= 30 mA counts here
   const hasRcd = devices.some(d => RCD_PROTECTION_TYPES.has(d.type) && !(Number(d.state.sensitivityMa) > 30));
-  const hasSocketsOrWetLoads = devices.some(d => d.type === 'socket_duplex' || d.type === 'socket_schuko' || d.type === 'appliance_water_heater' || d.type === 'appliance_ac');
-  if (hasSocketsOrWetLoads && !hasRcd) {
-    violations.push({
+  const hasSockets = devices.some(d => d.type === 'socket_duplex' || d.type === 'socket_schuko');
+  const hasWetLoads = devices.some(d => d.type === 'appliance_water_heater' || d.type === 'appliance_ac');
+  if ((hasSockets || hasWetLoads) && !hasRcd) {
+    report('socket_rcd', {
       id: 'viol_missing_rcd',
-      codeStandard: standard,
-      severity: 'warning',
+      // the cited requirement is about socket-outlets: fixed appliances alone are advice
+      severity: hasSockets ? undefined : 'warning',
       category: 'shock_hazard',
       hazardLevel: 'touch_shock',
-      articleRef: standard === 'PEC' ? 'PEC 2.10.1.8 (GFCI Protection)' : 'IEC 60364-4-41 Cl. 411.3.3',
       title: 'Missing RCD / GFCI Protection for Sockets and Wet Areas',
-      message: 'Installation contains socket receptacles or high-power appliances without a 30mA Residual Current Device (RCD/GFCI). Human ventricular fibrillation can occur at just 50mA.',
+      message: `Installation contains ${hasSockets ? 'socket-outlets' : 'a water heater or air conditioner'} without a 30mA Residual Current Device (RCD/GFCI). Human ventricular fibrillation can occur at just 50mA.`,
       recommendation: 'Install a 30mA RCD / RCBO upstream of branch circuits feeding receptacles and damp locations to protect against fatal electric shock.'
     });
   }
 
-  // 5. Conduit Fill Calculation (field wiring per branch conduit — excludes internal panelboard jumpers & flexible plug cords)
+  // 6. Conduit fill estimate (field wiring per branch conduit — excludes internal panelboard jumpers & flexible plug cords)
   const panelIds = new Set(devices.filter(d => PANEL_DEVICE_TYPES.has(d.type)).map(d => d.id));
   const cordDeviceIds = new Set(devices.filter(d => d.type === 'appliance_tv').map(d => d.id));
   const totalConductors = wires.filter(
@@ -531,14 +547,11 @@ export function analyzeCodeCompliance(
   const conduitFillPercent = totalWireArea > 0 ? (totalWireArea / sampleConduit.internalAreaMm2) * 100 : 0;
 
   if (conduitFillPercent > 40.0 && totalConductors >= 3) {
-    violations.push({
+    report('conduit_fill', {
       id: 'viol_conduit_fill',
-      codeStandard: standard,
-      severity: 'warning',
       category: 'conduit_fill',
-      articleRef: standard === 'PEC' ? 'PEC Chapter 9, Table 1 (Conduit Fill)' : 'IEC 60364-5-52 Annex A',
-      title: 'Conduit Fill Limit Exceeded (>40%)',
-      message: `Calculated conduit fill is ${conduitFillPercent.toFixed(1)}% in standard 3/4" EMT/PVC (maximum allowable fill for 3+ conductors is 40%).`,
+      title: pack.conduitFill ? 'Estimated Conduit Fill Above 40%' : 'Estimated Conduit Fill Above the 40% Guide',
+      message: `Estimated conduit fill is ${conduitFillPercent.toFixed(1)}% in 3/4" EMT/PVC. ${pack.conduitFill ? 'The limit for 3 or more conductors is 40%.' : '40% is used as a guide for 3 or more conductors.'}`,
       recommendation: 'Upsize to 1" (32mm) conduit or divide runs into separate conduit sleeves to prevent cable overheating.'
     });
   }
@@ -555,12 +568,9 @@ export function analyzeCodeCompliance(
     const hotPot = solved.nodePotentials[`${dev.id}:${hotId}`];
     const neutPot = solved.nodePotentials[`${dev.id}:neutral`];
     if (hotPot === 'live' && (!neutPot || neutPot === 'none')) {
-      violations.push({
+      report('open_neutral', {
         id: `viol_open_neutral_${dev.id}`,
-        codeStandard: standard,
-        severity: 'error',
         category: 'shock_hazard',
-        articleRef: standard === 'PEC' ? 'PEC 2017 Art. 2.10.1 / 3.00.13 (Grounded Conductor Continuity)' : 'IEC 60364-4-41',
         title: `Open / Floating Neutral on ${dev.name}`,
         message: `${dev.name} is energized at ${gridVoltage}V on its Line terminal with an open or missing Neutral return, creating a floating return hazard.`,
         recommendation: 'Verify continuity of the neutral conductor back to the main Neutral Busbar / N-OUT terminal.',
@@ -568,18 +578,15 @@ export function analyzeCodeCompliance(
     }
   }
 
-  // Emergency luminaires and exit signs need an unswitched supply (clause left for the user to confirm)
+  // Emergency luminaires and exit signs need an unswitched supply
   for (const dev of devices) {
     if (dev.type !== 'emergency_light') continue;
     const sw = findSwitchInFeed(dev, devices, wires);
     if (!sw) continue;
-    violations.push({
+    report('emergency_light', {
       id: `viol_em_switched_${dev.id}`,
-      codeStandard: standard,
-      severity: 'warning',
       category: 'shock_hazard',
       hazardLevel: 'code_infraction',
-      articleRef: standard === 'PEC' ? 'PEC 2017 (clause to be verified)' : 'IEC 60364-5-56 (clause to be verified)',
       title: 'Emergency Light on a Switched Supply',
       message: `${dev.name || dev.id} is fed through ${sw.name || sw.id}. Switching it off leaves the battery charging path open and the luminaire cannot sense a real outage.`,
       affectedDeviceId: dev.id,
@@ -593,14 +600,11 @@ export function analyzeCodeCompliance(
       if (chk.status === 'ok') continue;
       const dev = devices.find(d => d.id === chk.deviceId);
       const isError = chk.status === 'error';
-      violations.push({
+      report('interrupting_rating', {
         id: `viol_icu_${chk.deviceId}`,
-        codeStandard: standard,
-        severity: isError ? 'error' : 'warning',
+        severity: isError ? undefined : 'warning',
         category: 'interrupting_rating',
         hazardLevel: isError ? 'fire_risk' : 'code_infraction',
-        // Clause intentionally left for the user to confirm against their copy of the code
-        articleRef: standard === 'PEC' ? 'PEC 2017 (clause to be verified)' : 'IEC 60364-4-43 (clause to be verified)',
         title: isError ? 'Interrupting Rating Below Available Fault Current' : 'Interrupting Rating Close to Available Fault Current',
         message: `${dev?.name || chk.deviceId} is rated ${chk.ratingKa} kA but the available fault current at its input is ${formatKa(chk.ikKa * 1000)} (resistive method${isError ? '' : ', above 80 % of the rating'}).`,
         affectedDeviceId: chk.deviceId,

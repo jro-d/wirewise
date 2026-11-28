@@ -124,12 +124,22 @@ export const HELP_SECTIONS: HelpSection[] = [
     title: 'Code standards notice',
     short: 'Standards',
     lead: 'Before you build or energize a real installation, work from the current code, a qualified designer and a licensed electrician. Clause numbers shown in the Code Inspector point you to where to read more.',
-    groups: [{ rows: [{ label: 'Supported standards', text: 'PEC 2017 (60 Hz, AWG) · IEC 60364 (50 Hz, mm²)' }] }],
+    groups: [
+      {
+        rows: [
+          { label: 'Supported standards', text: 'PEC 2017 (60 Hz, AWG) · IEC 60364 (50 Hz, mm²)' },
+          { label: 'Mandatory', text: 'A finding that breaks a rule of the selected standard. The Code Inspector shows it as an error.' },
+          { label: 'Advisory', text: 'Good practice, an estimate, or guidance the code does not make compulsory, such as voltage drop.' },
+          { label: 'Source labels', text: 'Official preview, Secondary source, Unverified or Engineering advice. Unverified items must be checked in your copy of the code.' },
+          { label: 'Code References', text: 'Help > Code References lists the values and rules with their sources. Click a clause in the Code Inspector to jump to its rule.' },
+        ],
+      },
+    ],
   },
 ];
 
 export const STANDARDS_NOTICE =
-  'WireWise teaches the ideas behind PEC 2017 and IEC 60364. Its checks are simplified and are not a substitute for the adopted code, local amendments, or the authority having jurisdiction.';
+  'WireWise teaches the ideas behind PEC 2017 and IEC 60364. Its checks are simplified, many references come from secondary sources or are unverified, and none of it substitutes for the adopted code, local amendments, or the authority having jurisdiction.';
 
 /** Sections reduced to the rows matching the query. A matching section title keeps all of its rows. */
 export function searchHelp(query: string, sections: HelpSection[] = HELP_SECTIONS): HelpSection[] {
