@@ -28,7 +28,7 @@ export interface Release {
 export const RELEASES: Release[] = [
   {
     version: '1.1.0',
-    date: null,
+    date: '2026-11-28',
     summary: 'Guided help, easier navigation, code references, a phone viewer, WireWise project files and clearer diagrams.',
     changes: {
       new: [
